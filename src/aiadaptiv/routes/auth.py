@@ -19,8 +19,11 @@ from before the login survives it.
 
 The Authlib registry is built once per app from `app.state.settings` and kept
 on `app.state.oauth`; tests may put their own there (see tests/test_auth.py).
-The callback URL is built from the incoming request, so behind a TLS proxy run
-uvicorn with `--proxy-headers` so it says https.
+The callback URL (`callback_url`) is `settings.public_url` + the route path
+when `AIADAPTIV_PUBLIC_URL` is set; otherwise it is built from the incoming
+request (behind a TLS proxy run uvicorn with `--proxy-headers` so it says
+https). Every other redirect the backend sends is a relative path, which the
+browser resolves against the origin it is on, so it needs no public URL.
 """
 
 from __future__ import annotations
@@ -77,6 +80,18 @@ def provider_list(settings: Settings) -> list[dict[str, str]]:
         {"name": p, "label": PROVIDER_LABELS[p], "login_url": f"/login/{p}"}
         for p in configured_providers(settings)
     ]
+
+
+def callback_url(request: Request, provider: str) -> str:
+    """Absolute OIDC redirect URI for `provider`.
+
+    Authlib keeps it in the session state and sends the same value with the
+    token request in the callback.
+    """
+    public_url = _settings(request).public_url
+    if public_url:
+        return public_url + request.app.url_path_for("auth_callback", provider=provider)
+    return str(request.url_for("auth_callback", provider=provider))
 
 
 def _login_page(
@@ -173,8 +188,7 @@ async def login_start(request: Request, provider: str, next: str | None = None) 
     else:
         request.session.pop(NEXT_SESSION_KEY, None)
     client = get_oauth(request).create_client(provider)
-    redirect_uri = request.url_for("auth_callback", provider=provider)
-    return await client.authorize_redirect(request, str(redirect_uri))
+    return await client.authorize_redirect(request, callback_url(request, provider))
 
 
 @router.get("/auth/{provider}/callback", name="auth_callback")
