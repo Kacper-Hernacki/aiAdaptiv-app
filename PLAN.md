@@ -147,7 +147,7 @@ policy, `hash` embedding is deterministic and 384-dim; the `init_db` test
 skips without Postgres), and the Dockerfile and compose file are written and
 reviewed, not run.
 
-### Step 2 — Auth and users  · status: in progress
+### Step 2 — Auth and users  · status: done (55f491e)
 Owns: `src/kbguard/auth.py`, `src/kbguard/users.py`,
 `src/kbguard/routes/auth.py`, `src/kbguard/cli_users.py`,
 `src/kbguard/templates/login.html`, `tests/test_auth.py`.
@@ -162,7 +162,7 @@ the eval; it must be impossible to enable when `auth_mode=oidc`. CLI:
 callback with a mocked token response for both providers, dev login refused in
 oidc mode, logout clearing the session.
 
-### Step 3 — Documents, ingestion, access-filtered retrieval  · status: in progress
+### Step 3 — Documents, ingestion, access-filtered retrieval  · status: done (ca4145e)
 Owns: `src/kbguard/ingest.py`, `src/kbguard/retrieval.py`,
 `src/kbguard/routes/documents.py`, `src/kbguard/cli_docs.py`,
 `src/kbguard/templates/documents.html`, `tests/test_ingest.py`,
@@ -178,7 +178,7 @@ CLI: `kbguard docs add PATH --level LEVEL --title T`.
 level > N, including when the query is the restricted document's exact text,
 and that list/download endpoints apply the same rule.
 
-### Step 4 — Model routing and cost limits (LiteLLM)  · status: in progress
+### Step 4 — Model routing and cost limits (LiteLLM)  · status: done (379fa13)
 Owns: `src/kbguard/llm.py`, `src/kbguard/budget.py`, `tests/test_llm.py`,
 `tests/test_budget.py`.
 `llm.route(policy, effective_level, requested: str | None) -> ModelSpec`:
@@ -194,7 +194,7 @@ model (`llm.set_transport` or monkeypatch of one function).
 **Done when:** tests cover routing (including refusal), cost calculation, and
 budget limits, using LiteLLM's `mock_response` — no network.
 
-### Step 5 — Presidio redaction  · status: in progress
+### Step 5 — Presidio redaction  · status: done (37d1598)
 Owns: `src/kbguard/redact.py`, `tests/test_redact.py`, and the spaCy model
 install line in the `Dockerfile`.
 `redact.redact(text, entities) -> RedactionResult(text, count)` replacing
@@ -207,7 +207,7 @@ analyzer.
 **Done when:** tests show names, emails, phone numbers and IBANs are replaced,
 non-PII text is unchanged, and the count is right.
 
-### Step 6 — Chat pipeline, basic log, pages  · status: pending
+### Step 6 — Chat pipeline, basic log, pages  · status: in progress
 Depends on 2–5. Owns: `src/kbguard/chat.py`, `src/kbguard/routes/chat.py`,
 `src/kbguard/logbook.py`, `src/kbguard/templates/{base,ask}.html`,
 `tests/test_chat.py`.
@@ -261,3 +261,4 @@ up` and the eval is the owner's first manual check, listed in the README.
 - 2026-12-05 — repo created, plan written.
 - 2026-12-05 — owner: write code only; do not run Ollama or the stack locally.
 - 2026-12-05 — step 1 merged; steps 2–5 started in parallel.
+- 2026-12-05 — steps 2–5 reviewed and merged; main: 143 passed, 30 skipped (no Postgres), ruff clean. Step 6 started.
