@@ -61,6 +61,11 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=func.now()
     )
+    # Set for documents that come from `aiadaptiv sync`: the file's absolute
+    # path (POSIX form) and the SHA-256 of its bytes, so a re-sync can skip,
+    # update or remove it. NULL for uploads and `docs add`.
+    source_path: Mapped[str | None] = mapped_column(String(1024), unique=True)
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
 
     uploader: Mapped[User | None] = relationship()
     chunks: Mapped[list[Chunk]] = relationship(

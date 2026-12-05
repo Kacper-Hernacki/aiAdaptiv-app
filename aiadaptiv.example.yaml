@@ -9,6 +9,11 @@ users:                                # per-email clearance overrides
   ceo@example.com: restricted
 domains:                              # per-domain default clearance
   example.com: internal
+folders:                              # `aiadaptiv sync`: folder -> level, longest match wins;
+  "": internal                        #   "" is the synced root itself
+  Public: public                      #   files no rule covers get the highest level
+  Finance: confidential
+  HR: restricted
 models:                               # order = preference
   - name: local
     litellm_model: ollama/qwen2.5:1.5b

@@ -19,7 +19,7 @@ def add(
     level: str = typer.Option(..., "--level", "-l", help="Access level name (or number)."),
     title: str | None = typer.Option(None, "--title", "-t", help="Defaults to the file name."),
 ) -> None:
-    """Extract, chunk, embed and store a .txt, .md or .pdf file."""
+    """Extract, chunk, embed and store a .txt, .md, .pdf, .docx or .xlsx file."""
     from aiadaptiv import db as kbdb
     from aiadaptiv import ingest
     from aiadaptiv.config import PolicyError, get_settings

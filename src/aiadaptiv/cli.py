@@ -60,6 +60,9 @@ EXTENSIONS: list[str] = [
     #
     # step 7 — aiadaptiv eval
     "aiadaptiv.cli_eval",
+    #
+    # folder sync — aiadaptiv sync ROOT
+    "aiadaptiv.cli_sync",
 ]
 # ---------------------------------------------------------------------------
 

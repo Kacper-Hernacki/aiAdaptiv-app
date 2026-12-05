@@ -65,6 +65,25 @@ services:
       ollama-pull:
         condition: service_completed_successfully
 
+  # Keeps the documents in step with a folder (or a mounted network share).
+  # Folder levels come from `folders:` in the policy. Point AIADAPTIV_DATA_DIR
+  # in .env at your folder; it is mounted read-only.
+  sync:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      AIADAPTIV_DATABASE_URL: postgresql+psycopg://aiadaptiv:aiadaptiv@db:5432/aiadaptiv
+      AIADAPTIV_POLICY_FILE: ${AIADAPTIV_POLICY_FILE_IN_CONTAINER:-/app/aiadaptiv.example.yaml}
+    volumes:
+      - models:/app/cache
+      - ${AIADAPTIV_DATA_DIR:-./data}:/data:ro
+    command: ["aiadaptiv", "sync", "/data", "--every", "${AIADAPTIV_SYNC_EVERY:-300}"]
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
   ollama:

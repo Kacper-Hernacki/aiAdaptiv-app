@@ -36,7 +36,16 @@ SUPPORTED_TYPES: dict[str, str] = {
     ".txt": "text/plain",
     ".md": "text/markdown",
     ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
+
+DOCX_MIME = SUPPORTED_TYPES[".docx"]
+XLSX_MIME = SUPPORTED_TYPES[".xlsx"]
+
+# Spreadsheets: rows read per sheet before the rest is skipped (a 20 MB sheet
+# can hold far more rows than are useful to embed one by one).
+MAX_SHEET_ROWS = 5000
 
 
 class IngestError(ValueError):
@@ -81,9 +90,17 @@ def mime_for(filename: str) -> str:
 
 
 def extract_text(filename: str, data: bytes) -> str:
-    """Plain text of a .txt, .md or .pdf file. Other types raise UnsupportedFileType."""
+    """Plain text of a supported file (.txt, .md, .pdf, .docx, .xlsx).
+    Other types raise UnsupportedFileType."""
     mime = mime_for(filename)
-    text = _pdf_text(data) if mime == "application/pdf" else _decode(data)
+    if mime == "application/pdf":
+        text = _pdf_text(data)
+    elif mime == DOCX_MIME:
+        text = _docx_text(data)
+    elif mime == XLSX_MIME:
+        text = _xlsx_text(data)
+    else:
+        text = _decode(data)
     return _clean(text)
 
 
@@ -109,6 +126,118 @@ def _pdf_text(data: bytes) -> str:
     except (PdfReadError, ValueError, KeyError, TypeError, OSError) as exc:
         raise IngestError(f"cannot read PDF: {exc}") from exc
     return "\n\n".join(pages)
+
+
+def _docx_text(data: bytes) -> str:
+    """Paragraphs and tables of a Word document, in document order.
+
+    Each paragraph becomes its own paragraph; each table row becomes one
+    line of cells joined by " | " so a row stays together in one chunk.
+    Headers, footers, comments and embedded objects are not read.
+    """
+    import zipfile
+
+    from docx import Document as WordDocument
+    from docx.opc.exceptions import PackageNotFoundError
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    try:
+        word = WordDocument(io.BytesIO(data))
+    except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError) as exc:
+        raise IngestError(f"cannot read Word document: {exc}") from exc
+
+    blocks: list[str] = []
+    body = word.element.body
+    for child in body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            text = Paragraph(child, word).text.strip()
+            if text:
+                blocks.append(text)
+        elif tag == "tbl":
+            rows = []
+            for row in Table(child, word).rows:
+                cells = _dedupe_merged([cell.text.strip() for cell in row.cells])
+                if any(cells):
+                    rows.append(" | ".join(cells))
+            if rows:
+                blocks.append("\n".join(rows))
+    return "\n\n".join(blocks)
+
+
+def _dedupe_merged(cells: list[str]) -> list[str]:
+    """python-docx repeats a horizontally merged cell once per grid column."""
+    out: list[str] = []
+    for cell in cells:
+        if not out or cell != out[-1]:
+            out.append(cell)
+    return out
+
+
+def _xlsx_text(data: bytes) -> str:
+    """Every sheet of an Excel workbook as self-describing rows.
+
+    The first non-empty row of a sheet is taken as its header. Every later
+    row becomes its own paragraph, "<sheet>: <header>: <value>; ...", so a
+    retrieved chunk still says which column each value belongs to. Formulas
+    are read as their last saved values. At most MAX_SHEET_ROWS rows per
+    sheet are read. Retrieval finds rows; it does not calculate totals.
+    """
+    import zipfile
+
+    from openpyxl import load_workbook
+    from openpyxl.utils.exceptions import InvalidFileException
+
+    try:
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
+        raise IngestError(f"cannot read Excel workbook: {exc}") from exc
+
+    paragraphs: list[str] = []
+    try:
+        for sheet in workbook.worksheets:
+            header: list[str] | None = None
+            read = 0
+            for raw in sheet.iter_rows(values_only=True):
+                values = [_cell_text(v) for v in raw]
+                if not any(values):
+                    continue
+                if header is None:
+                    header = values
+                    continue
+                read += 1
+                if read > MAX_SHEET_ROWS:
+                    paragraphs.append(
+                        f"{sheet.title}: (further rows not indexed; limit {MAX_SHEET_ROWS})"
+                    )
+                    break
+                pairs = []
+                for i, value in enumerate(values):
+                    if not value:
+                        continue
+                    name = header[i] if i < len(header) and header[i] else f"column {i + 1}"
+                    pairs.append(f"{name}: {value}")
+                paragraphs.append(f"{sheet.title}: " + "; ".join(pairs))
+            if header is not None and read == 0:
+                # A sheet with a single row: keep it as plain text.
+                paragraphs.append(f"{sheet.title}: " + " | ".join(v for v in header if v))
+    finally:
+        workbook.close()
+    return "\n\n".join(paragraphs)
+
+
+def _cell_text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return f"{value:.10g}"
+    if hasattr(value, "isoformat"):
+        text = value.isoformat()  # type: ignore[union-attr]
+        return text.removesuffix("T00:00:00")
+    return str(value).strip()
 
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -247,6 +376,8 @@ def add_document(
     level: int,
     uploader: User | None,
     max_level: int | None = None,
+    source_path: str | None = None,
+    content_sha256: str | None = None,
 ) -> Document:
     """Extract, chunk, embed and store a document at `level`.
 
@@ -289,6 +420,8 @@ def add_document(
         mime=derived_mime,
         level=level,
         uploaded_by=uploader.id if uploader is not None else None,
+        source_path=source_path,
+        content_sha256=content_sha256,
     )
     for ordinal, (piece, vector) in enumerate(zip(pieces, vectors, strict=True)):
         document.chunks.append(

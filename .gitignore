@@ -7,3 +7,5 @@ __pycache__/
 reports/*
 !reports/.gitkeep
 *.egg-info/
+data/*
+!data/.gitkeep

@@ -95,7 +95,9 @@ def test_extract_text_pdf_built_in_test():
     assert text.index("Quarterly") < text.index("Second page")
 
 
-@pytest.mark.parametrize("name", ["evil.exe", "slides.pptx", "doc.docx", "noext", "a.html"])
+@pytest.mark.parametrize(
+    "name", ["evil.exe", "slides.pptx", "old.doc", "old.xls", "noext", "a.html"]
+)
 def test_extract_text_rejects_other_types(name):
     with pytest.raises(UnsupportedFileType):
         extract_text(name, b"anything")

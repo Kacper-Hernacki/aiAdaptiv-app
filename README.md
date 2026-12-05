@@ -23,6 +23,8 @@ top of it and are not in this repository.
 |---|---|
 | Login with Microsoft or Google | Entra ID / Google group sync to roles |
 | Access levels on documents | Audit log retention and export, EU AI Act reports |
+| Folder / network share sync, where folders set access levels | SharePoint, OneDrive and Google Drive sync |
+| Word, Excel, PDF, Markdown and text files | |
 | RAG that never shows restricted documents to people without access | Approval before a message is sent |
 | Routing to approved models by access level | Admin panel |
 | Cost limits | Connectors: CRM, Slack, Microsoft 365 |
@@ -95,6 +97,20 @@ docker compose run --rm app aiadaptiv log tail -n 20
 
 Admins can also read the request log as JSON at `/api/log`.
 
+### Sync a folder
+
+Point aiAdaptiv app at a folder or a mounted network share, and say in the
+policy which folders are at which level. Files in folders you didn't list get
+the highest level.
+
+```bash
+# .env
+AIADAPTIV_DATA_DIR=/path/to/company/share
+```
+
+`docker compose up` keeps it in sync every 5 minutes. See
+[docs/folders.md](docs/folders.md).
+
 ### Run the test
 
 ```bash
@@ -138,6 +154,9 @@ before the first release:
 3. `docker compose run --rm app aiadaptiv eval` exits 0 with zero leaks. Copy its
    numbers into "Test results" above.
 4. Microsoft and Google sign-in work with a real app registration.
+5. `docker compose run --rm sync aiadaptiv sync /data -v` with a test folder
+   containing Word and Excel files: levels follow `folders:`, and editing,
+   moving and deleting files is picked up on the next sync.
 
 ## Status
 
