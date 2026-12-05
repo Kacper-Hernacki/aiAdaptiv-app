@@ -6,6 +6,9 @@ Working name **kbguard** is provisional. Spec: the open-core decision of
 
 ## MVP is done when
 
+(The owner runs these checks; the build sessions only write the code. See
+"Hard rules".)
+
 1. `docker compose up` brings the app up locally (app, Postgres, Ollama).
 2. A user can log in (Microsoft, Google, or dev login when no OIDC app is
    configured), upload documents at different access levels, and ask questions.
@@ -24,6 +27,15 @@ is also what makes the one-command test runnable anywhere. Jinja2 pages avoid a
 JS build. `uv` manages the project.
 
 ## Hard rules for every step
+
+- **Write code, do not run the stack (owner decision, 2026-12-05).** Do not
+  run Ollama, `docker compose up`, `docker build`, the app server, or download
+  models (fastembed, spaCy, Ollama). Write the Dockerfile and compose file but
+  do not execute them. Allowed checks: `uv sync`, `uv run ruff check`, and
+  `uv run pytest` with fast unit tests that use the `hash` embedding backend
+  and LiteLLM `mock_response`. Tests that need Postgres skip cleanly when
+  `KBGUARD_TEST_DATABASE_URL` is unreachable; write them anyway, so they run
+  once a database is available.
 
 - Never copy or import from LiteLLM's `enterprise/` directory or the
   `litellm-enterprise` package (separate paid license). Use `litellm` core
@@ -131,9 +143,9 @@ ruff), `src/kbguard/{__init__,config,db,models,embeddings,deps,app,cli}.py`,
 one-shot model pull), `Makefile` (`test`, `lint`, `up`), `tests/conftest.py`,
 `tests/test_skeleton.py`.
 **Done when:** `uv run pytest` passes (health check, config loads the example
-policy, `init_db` creates tables with the vector extension, `hash` embedding is
-deterministic and 384-dim), `docker compose build app` succeeds, and
-`docker compose up -d db app` serves `/healthz`.
+policy, `hash` embedding is deterministic and 384-dim; the `init_db` test
+skips without Postgres), and the Dockerfile and compose file are written and
+reviewed, not run.
 
 ### Step 2 — Auth and users  · status: pending
 Owns: `src/kbguard/auth.py`, `src/kbguard/users.py`,
@@ -189,6 +201,9 @@ install line in the `Dockerfile`.
 findings with `<ENTITY_TYPE>` placeholders; Presidio `AnalyzerEngine` built
 once, spaCy `en_core_web_sm` by default (configurable). `redact.messages(messages,
 entities)` applies it to every message's content.
+Tests must not download a spaCy model: skip the Presidio tests when the
+model is not installed, and test the placeholder/count logic with a stubbed
+analyzer.
 **Done when:** tests show names, emails, phone numbers and IBANs are replaced,
 non-PII text is unchanged, and the count is right.
 
@@ -224,8 +239,10 @@ attempts, p50/p95 latency, total cost, model used) and exits non-zero on any
 leak. `--offline` uses a mock model so it runs without Ollama (accuracy then
 scores retrieval only; leaks still fully checked). Runs in an isolated
 database so it never touches real data.
-**Done when:** `uv run kbguard eval --offline` passes with 0 leaks and a
-deliberately broken filter (test-only flag) makes it fail.
+**Done when:** the eval code, corpus and 20 questions are written; unit tests
+for scoring, leak detection and report writing pass without a database or
+model; running `kbguard eval --offline` against a real database is left for
+the owner.
 
 ### Step 8 — Quickstart, compose, end-to-end check  · status: pending
 Depends on 7. Owns: `README.md` (quickstart section), `docker-compose.yml`,
@@ -234,11 +251,12 @@ Compose: `docker compose up` starts db, ollama (pulls the default model on
 first run), app (runs `initdb` on start). Quickstart covers dev login,
 Microsoft/Google app registration with redirect URIs, policy file, adding an
 external model, and running the eval.
-**Done when:** from a clean clone, `docker compose up` works, a dev-login user
-uploads documents at two levels and asks questions in the browser, and
-`docker compose run --rm app kbguard eval` passes with 0 leaks against Ollama.
-The report numbers are copied into the README.
+**Done when:** the quickstart, compose file and docs are written and
+consistent with the code (paths, env vars, commands checked by reading), and
+the README has a placeholder for the report numbers. Running `docker compose
+up` and the eval is the owner's first manual check, listed in the README.
 
 ## Status log
 
 - 2026-12-05 — repo created, plan written.
+- 2026-12-05 — owner: write code only; do not run Ollama or the stack locally.
