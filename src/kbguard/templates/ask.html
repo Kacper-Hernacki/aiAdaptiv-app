@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Ask · kbguard{% endblock %}
+
+{% block style %}
+    form.ask { display: grid; gap: .6rem; margin-bottom: 1.5rem; }
+    form.ask textarea { width: 100%; box-sizing: border-box; min-height: 5rem; font: inherit; padding: .5rem; }
+    form.ask .row { display: flex; gap: 1rem; align-items: center; }
+    .answer { white-space: pre-wrap; border-left: 3px solid var(--accent); padding: .25rem 0 .25rem .9rem; margin: 0 0 1rem; }
+    dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; font-size: .9rem; }
+    dl.meta dt { color: var(--muted); }
+    dl.meta dd { margin: 0; }
+{% endblock %}
+
+{% block content %}
+<h1>Ask</h1>
+<p class="muted">Answers use only documents your clearance allows.</p>
+
+<form class="ask" method="post" action="/ask">
+  <label for="question">Question</label>
+  <textarea id="question" name="question" required maxlength="4000">{{ question }}</textarea>
+  <div class="row">
+    <label for="model">Model</label>
+    <select id="model" name="model">
+      <option value="" {% if not model %}selected{% endif %}>Automatic</option>
+      {% for name in models %}
+        <option value="{{ name }}" {% if name == model %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Ask</button>
+  </div>
+</form>
+
+{% if answer %}
+<section aria-label="Answer">
+  <h2>Answer</h2>
+  <div class="answer">{{ answer.text }}</div>
+
+  <h3>Sources</h3>
+  {% if answer.sources %}
+  <ol>
+    {% for s in answer.sources %}
+      <li value="{{ s.number }}"><a href="/documents/{{ s.document_id }}">{{ s.title }}</a></li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No documents matched this question.</p>
+  {% endif %}
+
+  <dl class="meta">
+    <dt>Model</dt><dd>{{ answer.model }}</dd>
+    <dt>Most sensitive source</dt><dd><span class="level">{{ answer.effective_level_name }}</span></dd>
+    <dt>Cost</dt><dd>${{ "%.6f"|format(answer.cost_usd) }}</dd>
+    <dt>Tokens</dt><dd>{{ answer.prompt_tokens }} in / {{ answer.completion_tokens }} out</dd>
+    {% if answer.redactions %}<dt>Redacted</dt><dd>{{ answer.redactions }} item(s) before sending</dd>{% endif %}
+    <dt>Log</dt><dd>#{{ answer.log_id }}</dd>
+  </dl>
+</section>
+{% endif %}
+{% endblock %}
