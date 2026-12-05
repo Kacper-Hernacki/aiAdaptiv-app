@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "setup",
+  "description": "The bundled setup page may read and set the team server address. Applies only to local (bundled) content: the remote server origin is not listed under `remote`, so pages from the server get no IPC access at all.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-current-server", "allow-connect-server"]
+}

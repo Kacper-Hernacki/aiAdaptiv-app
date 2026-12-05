@@ -1,0 +1,6 @@
+# Tauri 2.13 needs Rust >= 1.92. Pinned so `cargo` picks a known-good
+# toolchain regardless of the machine's default.
+[toolchain]
+channel = "1.92.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
