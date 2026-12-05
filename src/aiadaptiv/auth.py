@@ -161,6 +161,28 @@ def identity_from_claims(provider: str, claims: dict[str, Any]) -> Identity:
     )
 
 
+MAX_NEXT_LENGTH = 2000
+
+
+def safe_next(target: object, default: str = "/") -> str:
+    """`target` if it is a same-origin relative path, else `default`.
+
+    Used for the `next` parameter of the login routes (open-redirect guard).
+    Accepted: a string of printable ASCII starting with a single "/" ("/ask",
+    "/documents?id=3"). Refused: "//host" and "/\\host" (protocol-relative),
+    any backslash, absolute URLs ("https://..."), control characters and
+    whitespace (browsers drop tabs and newlines, so "/\t/host" would become
+    "//host"), non-ASCII, and anything longer than MAX_NEXT_LENGTH.
+    """
+    if not isinstance(target, str) or not target or len(target) > MAX_NEXT_LENGTH:
+        return default
+    if not target.startswith("/") or target.startswith("//"):
+        return default
+    if "\\" in target or any(not (0x21 <= ord(c) <= 0x7E) for c in target):
+        return default
+    return target
+
+
 def clean_email(email: str) -> str:
     """Normalized email, or AuthError if it does not look like one."""
     email = normalize_email(email)
