@@ -131,7 +131,7 @@ fixture (FastAPI `TestClient`), and `make_user(clearance=…)`.
 
 Dependencies: 1 → (2, 3, 4, 5 in parallel) → 6 → 7 → 8.
 
-### Step 1 — Skeleton and config  · status: pending
+### Step 1 — Skeleton and config  · status: done (f6a300e)
 Owns: `pyproject.toml` (all MVP dependencies declared up front: fastapi,
 uvicorn, sqlalchemy, psycopg[binary], pgvector, pydantic-settings, pyyaml,
 authlib, httpx, itsdangerous, jinja2, python-multipart, typer, litellm,
@@ -147,7 +147,7 @@ policy, `hash` embedding is deterministic and 384-dim; the `init_db` test
 skips without Postgres), and the Dockerfile and compose file are written and
 reviewed, not run.
 
-### Step 2 — Auth and users  · status: pending
+### Step 2 — Auth and users  · status: in progress
 Owns: `src/kbguard/auth.py`, `src/kbguard/users.py`,
 `src/kbguard/routes/auth.py`, `src/kbguard/cli_users.py`,
 `src/kbguard/templates/login.html`, `tests/test_auth.py`.
@@ -162,7 +162,7 @@ the eval; it must be impossible to enable when `auth_mode=oidc`. CLI:
 callback with a mocked token response for both providers, dev login refused in
 oidc mode, logout clearing the session.
 
-### Step 3 — Documents, ingestion, access-filtered retrieval  · status: pending
+### Step 3 — Documents, ingestion, access-filtered retrieval  · status: in progress
 Owns: `src/kbguard/ingest.py`, `src/kbguard/retrieval.py`,
 `src/kbguard/routes/documents.py`, `src/kbguard/cli_docs.py`,
 `src/kbguard/templates/documents.html`, `tests/test_ingest.py`,
@@ -178,7 +178,7 @@ CLI: `kbguard docs add PATH --level LEVEL --title T`.
 level > N, including when the query is the restricted document's exact text,
 and that list/download endpoints apply the same rule.
 
-### Step 4 — Model routing and cost limits (LiteLLM)  · status: pending
+### Step 4 — Model routing and cost limits (LiteLLM)  · status: in progress
 Owns: `src/kbguard/llm.py`, `src/kbguard/budget.py`, `tests/test_llm.py`,
 `tests/test_budget.py`.
 `llm.route(policy, effective_level, requested: str | None) -> ModelSpec`:
@@ -194,7 +194,7 @@ model (`llm.set_transport` or monkeypatch of one function).
 **Done when:** tests cover routing (including refusal), cost calculation, and
 budget limits, using LiteLLM's `mock_response` — no network.
 
-### Step 5 — Presidio redaction  · status: pending
+### Step 5 — Presidio redaction  · status: in progress
 Owns: `src/kbguard/redact.py`, `tests/test_redact.py`, and the spaCy model
 install line in the `Dockerfile`.
 `redact.redact(text, entities) -> RedactionResult(text, count)` replacing
@@ -260,3 +260,4 @@ up` and the eval is the owner's first manual check, listed in the README.
 
 - 2026-12-05 — repo created, plan written.
 - 2026-12-05 — owner: write code only; do not run Ollama or the stack locally.
+- 2026-12-05 — step 1 merged; steps 2–5 started in parallel.
