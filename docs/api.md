@@ -12,11 +12,16 @@ call the endpoints below. They never decide who may see what.
 - **Session cookie.** Signing in sets `aiadaptiv_session` (signed,
   `HttpOnly`, `SameSite=Lax`, `Secure` when `AIADAPTIV_COOKIE_SECURE=true`).
   Every `/api/*` call sends it. There are no bearer tokens.
-- **The proxy must keep the host.** The OIDC callback URL is built from the
-  incoming request. Forward the original `Host` header, or set
-  `X-Forwarded-Host` / `X-Forwarded-Proto` and run uvicorn with
-  `--proxy-headers` and `FORWARDED_ALLOW_IPS` set to the proxy's address.
-  Otherwise the provider redirects to the backend's internal address.
+- **Set `AIADAPTIV_PUBLIC_URL` behind the proxy.** The OIDC redirect URI must
+  be the address the browser is on, but behind the frontend the backend sees
+  an internal `Host` (for example `app:8000`), and uvicorn's `--proxy-headers`
+  does not apply `X-Forwarded-Host`. Set `AIADAPTIV_PUBLIC_URL` to the public
+  origin (`https://kb.example.com`; http or https, no path, a trailing slash
+  is dropped). The redirect URI is then
+  `<AIADAPTIV_PUBLIC_URL>/auth/<provider>/callback`. When it is unset, the URI
+  is built from the incoming request, as before. Every other redirect the
+  backend sends (`next`, `/login`, `/documents`) is a relative path, so the
+  browser stays on its own origin.
 - **JSON only under `/api/`.** Every `/api/*` route answers JSON, whatever the
   `Accept` header says, and never redirects. A client that is not signed in
   gets `401 {"detail": "not signed in"}`. It is never sent to a login page or

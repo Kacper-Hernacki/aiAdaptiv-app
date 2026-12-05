@@ -16,9 +16,10 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -218,6 +219,29 @@ def load_policy(path: str | Path) -> Policy:
     return Policy.model_validate(raw)
 
 
+def parse_public_url(value: str) -> str | None:
+    """An http(s) origin ("https://host[:port]") without trailing slash.
+
+    Empty means unset (None). Anything with a path, query, fragment or
+    credentials is refused: the value is only ever an origin.
+    """
+    text = value.strip().rstrip("/")
+    if not text:
+        return None
+    try:
+        parts = urlsplit(text)
+        parts.port  # noqa: B018  (raises ValueError on a bad port)
+    except ValueError as exc:
+        raise ValueError(f"public_url {value!r} is not a valid URL") from exc
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"public_url must be an http(s) origin, got {value!r}")
+    if parts.path or parts.query or parts.fragment or parts.username or parts.password:
+        raise ValueError(f"public_url must be an origin with no path, got {value!r}")
+    if "\\" in text or parts.netloc.endswith(":") or any(c.isspace() for c in text):
+        raise ValueError(f"public_url {value!r} is not a valid URL")
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AIADAPTIV_", env_file=".env", extra="ignore")
 
@@ -226,6 +250,10 @@ class Settings(BaseSettings):
     auth_mode: Literal["oidc", "dev"] = "dev"
     # Mark the session cookie Secure (set true behind HTTPS).
     cookie_secure: bool = False
+    # The origin users reach the app at ("https://kb.example.com"), e.g. when
+    # a frontend proxy sends requests with an internal Host. When set, the
+    # OIDC redirect URI is built from it instead of from the request.
+    public_url: str | None = None
 
     microsoft_client_id: str | None = None
     microsoft_client_secret: str | None = None
@@ -237,6 +265,13 @@ class Settings(BaseSettings):
     fastembed_cache_dir: str | None = None
 
     policy_file: Path = Path("aiadaptiv.yaml")
+
+    @field_validator("public_url", mode="before")
+    @classmethod
+    def _check_public_url(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        return parse_public_url(str(value))
 
     _policy: Policy | None = PrivateAttr(default=None)
 

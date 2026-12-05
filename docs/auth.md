@@ -22,10 +22,19 @@ The callback URL is `<your base URL>/auth/<provider>/callback`:
 | Microsoft | `http://localhost:8000/auth/microsoft/callback` | `https://kb.example.com/auth/microsoft/callback` |
 | Google | `http://localhost:8000/auth/google/callback` | `https://kb.example.com/auth/google/callback` |
 
-aiAdaptiv app builds the callback URL from the incoming request. Behind a TLS proxy,
-make sure the app sees `https`: uvicorn trusts `X-Forwarded-Proto` only from
-the addresses in `FORWARDED_ALLOW_IPS`, so set that variable (for example to
-your proxy's address) in `.env`. Also set `AIADAPTIV_COOKIE_SECURE=true`.
+Set `AIADAPTIV_PUBLIC_URL` in `.env` to the address users open in the browser
+(for example `https://kb.example.com`: http or https, no path). The callback
+URL is then `<AIADAPTIV_PUBLIC_URL>/auth/<provider>/callback`, whatever host
+name the request arrived under. You need this when a proxy, such as the web
+frontend, reaches the backend under an internal name like `app:8000`. uvicorn's
+`--proxy-headers` does not apply `X-Forwarded-Host`, so the request alone
+would give the wrong URL.
+
+Without `AIADAPTIV_PUBLIC_URL`, aiAdaptiv app builds the callback URL from the
+incoming request. Behind a TLS proxy, make sure the app sees `https`: uvicorn
+trusts `X-Forwarded-Proto` only from the addresses in `FORWARDED_ALLOW_IPS`,
+so set that variable (for example to your proxy's address) in `.env`. Either
+way, set `AIADAPTIV_COOKIE_SECURE=true` when serving over HTTPS.
 
 ## Microsoft Entra ID
 

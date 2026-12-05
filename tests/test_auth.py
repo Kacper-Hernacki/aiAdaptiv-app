@@ -41,7 +41,7 @@ from aiadaptiv.auth import (
     microsoft_issuer_valid,
     safe_next,
 )
-from aiadaptiv.config import Policy, Settings
+from aiadaptiv.config import Policy, Settings, parse_public_url
 from aiadaptiv.deps import get_current_user
 from aiadaptiv.models import User
 from aiadaptiv.users import (
@@ -84,6 +84,7 @@ class FakeIdP:
         self.claims: dict[str, Any] = {}
         self.sign_with: RSAKey | None = None  # another key -> bad signature
         self.requests: list[str] = []
+        self.token_bodies: list[dict[str, list[str]]] = []
 
     @staticmethod
     def metadata(provider: str) -> dict[str, Any]:
@@ -117,6 +118,7 @@ class FakeIdP:
             return httpx_mod.Response(200, json=jwks)
         if url.endswith("/token") and request.method == "POST":
             body = parse_qs(request.content.decode())
+            self.token_bodies.append(body)
             assert body["grant_type"] == ["authorization_code"]
             assert body["code"] == ["the-code"]
             return httpx_mod.Response(
@@ -870,3 +872,100 @@ def test_oidc_failure_keeps_next_on_login_page(make_app, idp):
     )
     assert response.status_code == 400
     assert 'href="/login/microsoft?next=/ask"' in response.text
+
+
+# ---------------------------------------------------------------------------
+# AIADAPTIV_PUBLIC_URL: the OIDC redirect URI behind a proxy
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("https://kb.example.com", "https://kb.example.com"),
+        ("https://kb.example.com/", "https://kb.example.com"),
+        ("  HTTPS://KB.Example.com// ", "https://kb.example.com"),
+        ("http://localhost:3000", "http://localhost:3000"),
+        ("http://[::1]:3000/", "http://[::1]:3000"),
+        ("", None),
+        ("   ", None),
+    ],
+)
+def test_parse_public_url_accepts_origins(raw, expected):
+    assert parse_public_url(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "kb.example.com",
+        "//kb.example.com",
+        "ftp://kb.example.com",
+        "javascript:alert(1)",
+        "https://",
+        "https://kb.example.com/app",
+        "https://kb.example.com?x=1",
+        "https://kb.example.com#x",
+        "https://user:pw@kb.example.com",
+        "https://kb.example.com:99999",
+        "https://kb.example.com:",
+        "https://kb.exa mple.com",
+        "https://kb.example.com\\@evil.example",
+    ],
+)
+def test_parse_public_url_refuses_non_origins(raw):
+    with pytest.raises(ValueError):
+        parse_public_url(raw)
+
+
+def test_public_url_setting_from_env(monkeypatch):
+    monkeypatch.setenv("AIADAPTIV_PUBLIC_URL", "https://kb.example.com/")
+    assert Settings().public_url == "https://kb.example.com"
+    monkeypatch.setenv("AIADAPTIV_PUBLIC_URL", "")
+    assert Settings().public_url is None
+    monkeypatch.delenv("AIADAPTIV_PUBLIC_URL")
+    assert Settings().public_url is None
+    monkeypatch.setenv("AIADAPTIV_PUBLIC_URL", "https://kb.example.com/app")
+    with pytest.raises(ValueError):
+        Settings()
+
+
+def _redirect_uri(client: TestClient, provider: str, **kwargs: Any) -> str:
+    response = client.get(f"/login/{provider}", follow_redirects=False, **kwargs)
+    assert response.status_code == 302, response.text
+    return parse_qs(urlparse(response.headers["location"]).query)["redirect_uri"][0]
+
+
+@pytest.mark.parametrize("provider", ["microsoft", "google"])
+def test_redirect_uri_uses_public_url_not_proxy_host(make_app, provider):
+    _, client = make_app(public_url="https://kb.example.com/")
+    # The proxy reaches the backend as app:8000 and adds X-Forwarded-Host.
+    headers = {"host": "app:8000", "x-forwarded-host": "evil.example"}
+    assert (
+        _redirect_uri(client, provider, headers=headers)
+        == f"https://kb.example.com/auth/{provider}/callback"
+    )
+
+
+def test_redirect_uri_without_public_url_follows_request(make_app):
+    _, client = make_app()
+    assert (
+        _redirect_uri(client, "google", headers={"host": "app:8000"})
+        == "http://app:8000/auth/google/callback"
+    )
+
+
+def test_public_url_round_trip_sends_same_redirect_uri(make_app, idp):
+    _, client = make_app(public_url="https://kb.example.com")
+    query = _start_login(client, "google", {"next": "/ask"})
+    assert query["redirect_uri"] == "https://kb.example.com/auth/google/callback"
+    idp.claims = {**_google_claims(), "nonce": query["nonce"]}
+    response = client.get(
+        "/auth/google/callback",
+        params={"code": "the-code", "state": query["state"]},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303, response.text
+    # Every other redirect stays relative: the browser keeps its own origin.
+    assert response.headers["location"] == "/ask"
+    assert idp.token_bodies[-1]["redirect_uri"] == ["https://kb.example.com/auth/google/callback"]
