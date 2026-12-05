@@ -264,3 +264,9 @@ up` and the eval is the owner's first manual check, listed in the README.
 - 2026-12-05 — steps 2–5 reviewed and merged; main: 143 passed, 30 skipped (no Postgres), ruff clean. Step 6 started.
 - 2026-12-05 — step 6 reviewed and merged; step 7 started.
 - 2026-12-05 — steps 7 and 8 reviewed and merged; main: 205 passed, 46 skipped (no Postgres), ruff clean. MVP code complete; the owner's manual check (README "First manual check") is next.
+- 2026-12-05 — owner: keep Python as the backend; add a Next.js + TypeScript web app (v1) and a Tauri desktop app. Built in parallel and merged:
+  - `api-for-web`: JSON API for the frontend (`/api/auth/providers`, `/api/me`, `/api/levels`, `/api/models`), 401 JSON on `/api/*`, safe `next` after sign-in, `docs/api.md`.
+  - `public-url`: `AIADAPTIV_PUBLIC_URL` sets the OIDC callback base behind the web proxy.
+  - `web-app`: Next.js 16 UI in `web/` (sign-in, Ask, Documents, Log), proxying to the backend on one origin; Dockerfile and `web` compose service on :3000.
+  - `desktop`: Tauri v2 thin client in `desktop/` (server URL setup, navigation allow-list, no IPC for the remote origin).
+  - Checks: backend 334 passed, 56 skipped (no Postgres), ruff clean; web typecheck, lint, 63 tests, build pass; desktop 32 TS + 14 Rust tests, cargo check pass. Nothing has been run as a full stack yet.

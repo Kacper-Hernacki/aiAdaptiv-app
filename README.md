@@ -44,7 +44,14 @@ top of it and are not in this repository.
   LiteLLM-supported model (OpenAI, Anthropic, Azure, Mistral…) can be added
   and limited to the access levels it is approved for.
 - **Authlib** for Microsoft and Google OpenID Connect.
-- Server-rendered pages (Jinja2), no JavaScript build step.
+- **Web app: Next.js 16 + TypeScript** in [`web/`](web/README.md). It is the
+  UI only: it proxies `/api`, `/login`, `/auth` and `/logout` to the Python
+  backend on one origin, and every access rule is enforced by the backend.
+  The backend's own Jinja2 pages remain as a fallback.
+- **Desktop app: Tauri v2** in [`desktop/`](desktop/README.md), a thin client
+  that connects to the team server's URL. It has no local server, database or
+  model, and the server's pages get no access to the app's internals.
+- Backend JSON API: [docs/api.md](docs/api.md).
 
 ## Test results
 
@@ -71,7 +78,7 @@ cp .env.example .env              # then set AIADAPTIV_SECRET_KEY (openssl rand 
 docker compose up --build
 ```
 
-Open http://localhost:8000. With the default `AIADAPTIV_AUTH_MODE=dev`, the
+Open http://localhost:3000 (the web app; the backend is on :8000). With the default `AIADAPTIV_AUTH_MODE=dev`, the
 login page asks only for an email address, so you can try aiAdaptiv app before
 setting up Microsoft or Google sign-in. **Use dev login only locally.**
 
@@ -148,7 +155,7 @@ The build sessions wrote the code but never ran the stack. Check these by hand
 before the first release:
 
 1. `docker compose up --build` starts `db`, `ollama`, `ollama-pull` and `app`,
-   and http://localhost:8000/healthz answers.
+   and http://localhost:3000/healthz answers through the web app.
 2. Dev login, uploading documents at two levels, and asking questions as two
    users all work as described above.
 3. `docker compose run --rm app aiadaptiv eval` exits 0 with zero leaks. Copy its
@@ -157,6 +164,12 @@ before the first release:
 5. `docker compose run --rm sync aiadaptiv sync /data -v` with a test folder
    containing Word and Excel files: levels follow `folders:`, and editing,
    moving and deleting files is picked up on the next sync.
+
+6. The web app at http://localhost:3000: sign in, upload, ask, and the admin
+   log. With real Microsoft/Google sign-in, set `AIADAPTIV_PUBLIC_URL` to the
+   web app's URL and register `<public url>/auth/{provider}/callback`.
+7. The desktop app (`cd desktop && pnpm tauri dev`), pointed at
+   http://localhost:3000: sign-in and asking work inside the app window.
 
 ## Status
 
