@@ -8,9 +8,7 @@ import {
   errorKind,
   errorMessage,
   formatCost,
-  normalizeProviders,
   readJson,
-  signinInfoFrom,
   uploadDocument,
 } from "../lib/api";
 import { en } from "../lib/copy";
@@ -80,6 +78,7 @@ describe("readJson", () => {
     expect(apiError.kind).toBe("budget");
     expect(apiError.detail).toBe("monthly budget reached");
     expect(apiError.logId).toBe(7);
+    expect(apiError.logStatus).toBe("budget");
   });
 
   it("copes with a non-JSON error body", async () => {
@@ -141,10 +140,21 @@ describe("browser calls", () => {
   });
 
   it("ask turns a 503 into a no_model ApiError", async () => {
-    const fetchImpl = vi.fn(async () => json({ detail: "no model", log_id: 3 }, 503));
+    const fetchImpl = vi.fn(async () => json({ detail: "no model", status: "no_model", log_id: 3 }, 503));
     const error = (await ask({ question: "q" }, fetchImpl).catch((e: unknown) => e)) as ApiError;
     expect(error.kind).toBe("no_model");
     expect(error.logId).toBe(3);
+    expect(error.logStatus).toBe("no_model");
+    expect(errorMessage(error)).toBe(`${en.errors.noModel} (Log #3)`);
+  });
+
+  it("ask shows the backend detail for an unknown model (400)", async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({ detail: "unknown model: foo", status: "no_model", log_id: null }, 400),
+    );
+    const error = (await ask({ question: "q", model: "foo" }, fetchImpl).catch((e: unknown) => e)) as ApiError;
+    expect(error.kind).toBe("bad_request");
+    expect(errorMessage(error)).toBe("unknown model: foo");
   });
 
   it("wraps a thrown fetch in a network ApiError", async () => {
@@ -176,25 +186,6 @@ describe("browser calls", () => {
     ).catch((e: unknown) => e)) as ApiError;
     expect(error.kind).toBe("not_found");
     expect(errorMessage(error)).toBe("document not found");
-  });
-});
-
-describe("sign-in info", () => {
-  it("normalizes providers given as strings or objects", () => {
-    expect(normalizeProviders(["google", { name: "microsoft", label: "Microsoft" }, { label: "x" }, 3])).toEqual([
-      { name: "google", label: "Google" },
-      { name: "microsoft", label: "Microsoft" },
-    ]);
-    expect(normalizeProviders(undefined)).toEqual([]);
-  });
-
-  it("reads auth_mode and providers from a body or its detail", () => {
-    expect(signinInfoFrom({ auth_mode: "dev", providers: [] })).toEqual({ auth_mode: "dev", providers: [] });
-    expect(signinInfoFrom({ detail: { auth_mode: "oidc", providers: ["google"] } })).toEqual({
-      auth_mode: "oidc",
-      providers: [{ name: "google", label: "Google" }],
-    });
-    expect(signinInfoFrom({ detail: "not signed in" })).toBeNull();
   });
 });
 

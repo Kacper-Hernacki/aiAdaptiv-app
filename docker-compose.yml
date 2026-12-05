@@ -55,6 +55,8 @@ services:
       #   volumes: ["./aiadaptiv.yaml:/app/aiadaptiv.yaml:ro"]
       #   AIADAPTIV_POLICY_FILE: /app/aiadaptiv.yaml
       AIADAPTIV_POLICY_FILE: ${AIADAPTIV_POLICY_FILE_IN_CONTAINER:-/app/aiadaptiv.example.yaml}
+      # Base URL users reach (the web UI); OIDC callbacks are built from it.
+      AIADAPTIV_PUBLIC_URL: ${AIADAPTIV_PUBLIC_URL:-http://localhost:3000}
     volumes:
       - models:/app/cache
       # `aiadaptiv eval` writes report.md / report.json here (visible on the host).

@@ -23,7 +23,8 @@ const MAX_QUESTION = 4000;
 export function AskChat({ models }: { models: ModelInfo[] }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
-  const [model, setModel] = useState("");
+  // The backend marks one model as the default; start with it selected.
+  const [model, setModel] = useState(() => (models.find((m) => m.default) ?? models[0])?.name ?? "");
   const [pending, setPending] = useState(false);
   const nextId = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
@@ -129,10 +130,9 @@ export function AskChat({ models }: { models: ModelInfo[] }) {
               onChange={(e) => setModel(e.target.value)}
               className="field"
             >
-              <option value="">{t.ask.automatic}</option>
               {models.map((m) => (
                 <option key={m.name} value={m.name}>
-                  {m.name} ({[m.external ? t.ask.external : null, t.ask.upTo(m.max_level_name)]
+                  {m.name} ({[m.default ? t.ask.defaultModel : null, m.external ? t.ask.external : null, t.ask.upTo(m.max_level_name)]
                     .filter(Boolean)
                     .join(", ")}
                   )

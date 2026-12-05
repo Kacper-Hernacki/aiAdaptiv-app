@@ -6,15 +6,14 @@ import { cache } from "react";
 
 import {
   ApiError,
+  type AuthProviders,
   readJson,
-  signinInfoFrom,
   type DocumentDetail,
   type DocumentSummary,
   type Levels,
   type LogEntry,
   type Me,
   type ModelInfo,
-  type SigninInfo,
 } from "./api";
 import { signinPath } from "./next-param";
 
@@ -72,22 +71,18 @@ export async function requireMe(next: string): Promise<Me> {
 }
 
 /**
- * Sign-in options for /signin, read from /api/me. When signed in, returns the
- * user so the page can send them on; otherwise whatever the 401 body offers.
+ * For /signin: the current user (null when signed out) and the public sign-in
+ * options. `providers` is null when the backend could not be asked; the page
+ * then links to the backend's own login page.
  */
-export async function getSigninState(): Promise<{ me: Me | null; info: SigninInfo | null }> {
-  let res: Response;
-  try {
-    res = await backendFetch("/api/me");
-  } catch {
-    return { me: null, info: null };
-  }
-  if (res.ok) {
-    const me = (await res.json()) as Me;
-    return { me, info: signinInfoFrom(me) };
-  }
-  const body: unknown = await res.json().catch(() => null);
-  return { me: null, info: signinInfoFrom(body) };
+export async function getSigninState(): Promise<{ me: Me | null; providers: AuthProviders | null }> {
+  const [me, providers] = await Promise.all([
+    getMeOrNull().catch(() => null),
+    backendFetch("/api/auth/providers")
+      .then((res) => readJson<AuthProviders>(res))
+      .catch(() => null),
+  ]);
+  return { me, providers };
 }
 
 export const getModels = (next: string) => get<ModelInfo[]>("/api/models", next);

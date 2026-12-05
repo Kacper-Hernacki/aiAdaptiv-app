@@ -14,18 +14,29 @@ import { t } from "./copy";
 // ---------------------------------------------------------------------------
 // Types (contract with the Python backend)
 
-export type Provider = { name: string; label: string };
+/** A configured sign-in provider. `login_url` is a backend path; add `?next=`. */
+export type Provider = { name: string; label: string; login_url: string };
+
+/** GET /api/auth/providers (public) */
+export type AuthProviders = {
+  auth_mode: "dev" | "oidc" | string;
+  providers: Provider[];
+  dev_login: boolean;
+};
 
 /** GET /api/me */
 export type Me = {
   id: number;
   email: string;
   name: string | null;
+  /** How the account was created: microsoft, google, dev, cli. */
+  provider: string;
   clearance: number;
   clearance_name: string;
   is_admin: boolean;
   auth_mode: "dev" | "oidc" | string;
   providers: Provider[];
+  dev_login: boolean;
 };
 
 /** GET /api/levels */
@@ -38,7 +49,10 @@ export type Levels = {
 export type ModelInfo = {
   name: string;
   external: boolean;
+  max_level: number;
   max_level_name: string;
+  /** The model used when the request names none (the first in policy order). */
+  default: boolean;
 };
 
 export type Source = { number: number; document_id: number; title: string };
@@ -51,14 +65,17 @@ export type AskResponse = {
   sources: Source[];
   model: string;
   cost_usd: number;
-  effective_level?: number;
-  effective_level_name?: string;
-  redactions?: number;
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  latency_ms?: number;
-  log_id?: number;
+  effective_level: number;
+  effective_level_name: string;
+  redactions: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  latency_ms: number;
+  log_id: number;
 };
+
+/** Error body of POST /api/ask; other endpoints send only `detail`. */
+export type AskErrorBody = { detail: string; status: string; log_id: number | null };
 
 /** GET /api/documents (list items) */
 export type DocumentSummary = {
@@ -70,7 +87,7 @@ export type DocumentSummary = {
   level_name: string;
   uploaded_by: number | null;
   created_at: string | null;
-  chunks?: number;
+  chunks: number;
 };
 
 /** GET /api/documents/{id} */
@@ -94,12 +111,6 @@ export type LogEntry = {
   error: string | null;
   latency_ms: number | null;
 };
-
-/**
- * What the sign-in page needs before a session exists. Taken from /api/me's
- * 401 body when the backend includes it there (see `signinInfoFrom`).
- */
-export type SigninInfo = { auth_mode: string | null; providers: Provider[] };
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -151,6 +162,8 @@ export class ApiError extends Error {
   readonly detail: string | null;
   /** Request-log id for chat errors, so admins can find the entry. */
   readonly logId: number | null;
+  /** Log status for chat errors (`budget_exceeded`, `no_model`, `error`). */
+  readonly logStatus: string | null;
   /** Parsed error body (may be null). */
   readonly body: unknown;
 
@@ -161,6 +174,7 @@ export class ApiError extends Error {
     this.kind = errorKind(status);
     this.detail = detail;
     this.logId = logId;
+    this.logStatus = isRecord(body) && typeof body.status === "string" ? body.status : null;
     this.body = body;
   }
 }
@@ -250,34 +264,6 @@ export function errorMessage(error: unknown): string {
     case "bad_request":
       return withLog(error.detail ?? t.errors.badRequest);
   }
-}
-
-/** Normalize providers given as names or as `{name, label}` objects. */
-export function normalizeProviders(value: unknown): Provider[] {
-  if (!Array.isArray(value)) return [];
-  const providers: Provider[] = [];
-  for (const item of value) {
-    if (typeof item === "string" && item) {
-      providers.push({ name: item, label: item.charAt(0).toUpperCase() + item.slice(1) });
-    } else if (isRecord(item) && typeof item.name === "string" && item.name) {
-      const label = typeof item.label === "string" && item.label ? item.label : item.name;
-      providers.push({ name: item.name, label });
-    }
-  }
-  return providers;
-}
-
-/** Sign-in options from a /api/me body (a 200 body, or a 401 body that carries them). */
-export function signinInfoFrom(body: unknown): SigninInfo | null {
-  if (!isRecord(body)) return null;
-  const source = isRecord(body.detail) ? body.detail : body;
-  const hasMode = typeof source.auth_mode === "string";
-  const hasProviders = Array.isArray(source.providers);
-  if (!hasMode && !hasProviders) return null;
-  return {
-    auth_mode: hasMode ? (source.auth_mode as string) : null,
-    providers: normalizeProviders(source.providers),
-  };
 }
 
 // ---------------------------------------------------------------------------

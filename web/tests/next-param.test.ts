@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_NEXT, providerLoginPath, safeNext, signinPath } from "../lib/next-param";
+import { DEFAULT_NEXT, providerLoginHref, safeNext, signinPath } from "../lib/next-param";
 
 describe("safeNext", () => {
   it.each([
@@ -10,6 +10,7 @@ describe("safeNext", () => {
     ["/log?limit=10", "/log?limit=10"],
     ["/documents#top", "/documents#top"],
     ["/%0a", "/%0a"],
+    ["/" + "x".repeat(1999), "/" + "x".repeat(1999)],
   ])("keeps same-origin path %s", (input, expected) => {
     expect(safeNext(input)).toBe(expected);
   });
@@ -28,7 +29,9 @@ describe("safeNext", () => {
     "/\t/evil.example",
     "/\n/evil.example",
     "javascript:alert(1)",
-    "/" + "x".repeat(3000),
+    "/a b",
+    "/caf\u00e9",
+    "/" + "x".repeat(2000),
   ])("rejects %j", (input) => {
     expect(safeNext(input)).toBe(DEFAULT_NEXT);
   });
@@ -62,13 +65,16 @@ describe("signinPath", () => {
   });
 });
 
-describe("providerLoginPath", () => {
-  it("builds the backend login URL with a safe next", () => {
-    expect(providerLoginPath("google", "/documents")).toBe("/login/google?next=%2Fdocuments");
-    expect(providerLoginPath("microsoft", "//evil.example")).toBe("/login/microsoft?next=%2F");
+describe("providerLoginHref", () => {
+  it("adds a safe next to the backend login_url", () => {
+    expect(providerLoginHref("/login/google", "/documents")).toBe("/login/google?next=%2Fdocuments");
+    expect(providerLoginHref("/login/microsoft", "//evil.example")).toBe("/login/microsoft?next=%2F");
+    expect(providerLoginHref("/login/x?tenant=a", "/log")).toBe("/login/x?tenant=a&next=%2Flog");
   });
 
-  it("encodes the provider name", () => {
-    expect(providerLoginPath("a/b", "/")).toBe("/login/a%2Fb?next=%2F");
+  it("refuses login URLs that leave the origin", () => {
+    expect(providerLoginHref("https://evil.example/login", "/")).toBeNull();
+    expect(providerLoginHref("//evil.example/login", "/")).toBeNull();
+    expect(providerLoginHref("/\\evil.example", "/")).toBeNull();
   });
 });
