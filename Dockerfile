@@ -22,7 +22,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-# --- step 5: spaCy model for Presidio goes here (one RUN line) ---
+# --- step 5: spaCy model for Presidio (matches redaction.spacy_model; the uv
+# venv has no pip, so `spacy download` would fail; install the wheel directly).
+# Keep the model version in step with spaCy's minor version (3.8.x). ---
+RUN uv pip install --python /app/.venv/bin/python https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 
 COPY kbguard.example.yaml ./
 
