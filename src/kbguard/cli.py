@@ -51,7 +51,7 @@ EXTENSIONS: list[str] = [
     # "kbguard.cli_users",
     #
     # step 3 — kbguard docs add
-    # "kbguard.cli_docs",
+    "kbguard.cli_docs",
     #
     # step 6 — kbguard log tail
     # "kbguard.logbook",

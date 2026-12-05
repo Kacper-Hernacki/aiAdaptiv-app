@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if view == "detail" %}{{ document.title }} · {% endif %}Documents · kbguard</title>
+  <style>
+    :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; --accent: #2563eb; }
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+    header { display: flex; justify-content: space-between; align-items: baseline;
+             border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: .5rem; }
+    header nav a { margin-left: 1rem; }
+    a { color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-weight: 600; color: var(--muted); font-size: .85rem; text-transform: uppercase; }
+    .level { font-size: .8rem; padding: .1rem .45rem; border-radius: .6rem; border: 1px solid var(--line); }
+    .muted { color: var(--muted); }
+    .error { border: 1px solid #dc2626; color: #dc2626; padding: .5rem .75rem; border-radius: .3rem; }
+    form.upload { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem;
+                  align-items: center; margin: 1.5rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: .4rem; }
+    form.upload button { grid-column: 2; justify-self: start; }
+    form.inline { display: inline; }
+    pre.chunk { white-space: pre-wrap; border-left: 3px solid var(--line); padding-left: .75rem; margin: 0 0 1rem; font: inherit; }
+  </style>
+</head>
+<body>
+<header>
+  <strong>kbguard</strong>
+  <nav>
+    <a href="/ask">Ask</a>
+    <a href="/documents">Documents</a>
+    <span class="muted">{{ user.email }}</span>
+    <a href="/logout">Log out</a>
+  </nav>
+</header>
+
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+{% if view == "detail" %}
+  <p><a href="/documents">&larr; All documents</a></p>
+  <h1>{{ document.title }}</h1>
+  <p class="muted">
+    {{ document.filename }} · <span class="level">{{ document.level_name }}</span>
+    {% if document.created_at %} · added {{ document.created_at[:10] }}{% endif %}
+  </p>
+  <p class="muted">Stored as {{ chunks|length }} overlapping passages.</p>
+  {% for text in chunks %}<pre class="chunk">{{ text }}</pre>{% endfor %}
+{% else %}
+  <h1>Documents</h1>
+  <p class="muted">Showing the documents your clearance allows.</p>
+
+  {% if user.is_admin %}
+  <form class="upload" method="post" action="/documents" enctype="multipart/form-data">
+    <label for="file">File</label>
+    <input id="file" name="file" type="file" accept=".txt,.md,.pdf" required>
+    <label for="title">Title</label>
+    <input id="title" name="title" type="text" maxlength="300" placeholder="Defaults to the file name">
+    <label for="level">Level</label>
+    <select id="level" name="level" required>
+      {% for name in upload_levels %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit">Upload</button>
+    <span></span><span class="muted">.txt, .md or .pdf, up to {{ max_upload_mb }} MB.</span>
+  </form>
+  {% endif %}
+
+  {% if documents %}
+  <table>
+    <thead><tr><th>Title</th><th>Level</th><th>File</th><th>Passages</th><th>Added</th>{% if user.is_admin %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for doc in documents %}
+      <tr>
+        <td><a href="/documents/{{ doc.id }}">{{ doc.title }}</a></td>
+        <td><span class="level">{{ doc.level_name }}</span></td>
+        <td class="muted">{{ doc.filename }}</td>
+        <td>{{ doc.chunks }}</td>
+        <td class="muted">{{ doc.created_at[:10] if doc.created_at else "" }}</td>
+        {% if user.is_admin %}
+        <td>
+          <form class="inline" method="post" action="/documents/{{ doc.id }}/delete"
+                onsubmit="return confirm('Delete this document?')">
+            <button type="submit">Delete</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No documents yet.</p>
+  {% endif %}
+{% endif %}
+</body>
+</html>
