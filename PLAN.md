@@ -207,7 +207,7 @@ analyzer.
 **Done when:** tests show names, emails, phone numbers and IBANs are replaced,
 non-PII text is unchanged, and the count is right.
 
-### Step 6 — Chat pipeline, basic log, pages  · status: in progress
+### Step 6 — Chat pipeline, basic log, pages  · status: done (6bd0d55)
 Depends on 2–5. Owns: `src/kbguard/chat.py`, `src/kbguard/routes/chat.py`,
 `src/kbguard/logbook.py`, `src/kbguard/templates/{base,ask}.html`,
 `tests/test_chat.py`.
@@ -223,7 +223,7 @@ input contain only chunks within the user's clearance, routing switches to the
 private model when a confidential chunk is retrieved, budget exceeded returns
 429 and is logged, and each request writes one log row.
 
-### Step 7 — One-command test and report  · status: pending
+### Step 7 — One-command test and report  · status: in progress
 Depends on 6. Owns: `src/kbguard/eval/` (package with corpus, questions,
 runner, report), `src/kbguard/cli_eval.py`, `tests/test_eval.py`.
 `kbguard eval [--offline] [--out reports/]` seeds a fixed fictional company
@@ -262,3 +262,4 @@ up` and the eval is the owner's first manual check, listed in the README.
 - 2026-12-05 — owner: write code only; do not run Ollama or the stack locally.
 - 2026-12-05 — step 1 merged; steps 2–5 started in parallel.
 - 2026-12-05 — steps 2–5 reviewed and merged; main: 143 passed, 30 skipped (no Postgres), ruff clean. Step 6 started.
+- 2026-12-05 — step 6 reviewed and merged; step 7 started.
