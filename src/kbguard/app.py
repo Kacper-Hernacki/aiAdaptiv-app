@@ -1,0 +1,41 @@
+"""FastAPI application factory.
+
+Run with: uvicorn kbguard.app:create_app --factory
+"""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from starlette.middleware.sessions import SessionMiddleware
+
+from kbguard import __version__
+from kbguard.config import Settings, get_settings
+from kbguard.routes import auth, chat, documents
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="kbguard", version=__version__)
+    app.state.settings = settings
+
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.secret_key,
+        session_cookie="kbguard_session",
+        same_site="lax",
+        https_only=settings.cookie_secure,
+    )
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/", include_in_schema=False)
+    def index() -> RedirectResponse:
+        return RedirectResponse("/ask")
+
+    app.include_router(auth.router)
+    app.include_router(documents.router)
+    app.include_router(chat.router)
+    return app

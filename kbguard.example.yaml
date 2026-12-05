@@ -1,0 +1,29 @@
+# kbguard access policy. Copy to kbguard.yaml (or point KBGUARD_POLICY_FILE at
+# your file). Levels are ordered: a user may read a document iff
+# document level <= user clearance.
+levels: [public, internal, confidential, restricted]
+default_clearance: internal
+admins: [admin@example.com]          # may upload, set clearances, read the log
+users:                                # per-email clearance overrides
+  ceo@example.com: restricted
+domains:                              # per-domain default clearance
+  example.com: internal
+models:                               # order = preference
+  - name: local
+    litellm_model: ollama/qwen2.5:1.5b
+    api_base: http://ollama:11434
+    external: false                   # external=true => Presidio redaction before the call
+    max_level: restricted             # highest document level this model may see
+    input_cost_per_1k: 0
+    output_cost_per_1k: 0
+  - name: gpt-4o-mini
+    litellm_model: openai/gpt-4o-mini   # needs OPENAI_API_KEY in the environment
+    external: true
+    max_level: internal
+budgets:
+  per_user_monthly_usd: 5.0
+  global_monthly_usd: 100.0
+redaction:
+  enabled_for_external: true
+  enabled_for_internal: false
+  entities: [PERSON, EMAIL_ADDRESS, PHONE_NUMBER, IBAN_CODE, CREDIT_CARD]
