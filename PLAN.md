@@ -223,7 +223,7 @@ input contain only chunks within the user's clearance, routing switches to the
 private model when a confidential chunk is retrieved, budget exceeded returns
 429 and is logged, and each request writes one log row.
 
-### Step 7 — One-command test and report  · status: in progress
+### Step 7 — One-command test and report  · status: done (eaabfb3)
 Depends on 6. Owns: `src/kbguard/eval/` (package with corpus, questions,
 runner, report), `src/kbguard/cli_eval.py`, `tests/test_eval.py`.
 `kbguard eval [--offline] [--out reports/]` seeds a fixed fictional company
@@ -244,7 +244,7 @@ for scoring, leak detection and report writing pass without a database or
 model; running `kbguard eval --offline` against a real database is left for
 the owner.
 
-### Step 8 — Quickstart, compose, end-to-end check  · status: pending
+### Step 8 — Quickstart, compose, end-to-end check  · status: done (5e04023)
 Depends on 7. Owns: `README.md` (quickstart section), `docker-compose.yml`,
 `Dockerfile`, `kbguard.example.yaml`, `.env.example`, `docs/`.
 Compose: `docker compose up` starts db, ollama (pulls the default model on
@@ -263,3 +263,4 @@ up` and the eval is the owner's first manual check, listed in the README.
 - 2026-12-05 — step 1 merged; steps 2–5 started in parallel.
 - 2026-12-05 — steps 2–5 reviewed and merged; main: 143 passed, 30 skipped (no Postgres), ruff clean. Step 6 started.
 - 2026-12-05 — step 6 reviewed and merged; step 7 started.
+- 2026-12-05 — steps 7 and 8 reviewed and merged; main: 205 passed, 46 skipped (no Postgres), ruff clean. MVP code complete; the owner's manual check (README "First manual check") is next.
