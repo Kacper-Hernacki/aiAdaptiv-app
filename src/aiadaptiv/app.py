@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from aiadaptiv import __version__
 from aiadaptiv.config import Settings, get_settings
-from aiadaptiv.routes import auth, chat, documents
+from aiadaptiv.routes import api, auth, chat, documents
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -38,4 +38,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(documents.router)
     app.include_router(chat.router)
+    app.include_router(api.router)
     return app
