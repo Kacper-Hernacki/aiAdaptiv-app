@@ -48,7 +48,7 @@ def initdb() -> None:
 # merge without conflicts.)
 EXTENSIONS: list[str] = [
     # step 2 — kbguard users list | set-level
-    # "kbguard.cli_users",
+    "kbguard.cli_users",
     #
     # step 3 — kbguard docs add
     # "kbguard.cli_docs",
