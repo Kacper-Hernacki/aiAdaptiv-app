@@ -29,10 +29,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from typer.testing import CliRunner
 
-from kbguard import cli_users
-from kbguard import db as kbdb
-from kbguard.app import create_app
-from kbguard.auth import (
+from aiadaptiv import cli_users
+from aiadaptiv import db as kbdb
+from aiadaptiv.app import create_app
+from aiadaptiv.auth import (
     AuthError,
     build_oauth,
     claims_options,
@@ -40,10 +40,10 @@ from kbguard.auth import (
     identity_from_claims,
     microsoft_issuer_valid,
 )
-from kbguard.config import Policy, Settings
-from kbguard.deps import get_current_user
-from kbguard.models import User
-from kbguard.users import (
+from aiadaptiv.config import Policy, Settings
+from aiadaptiv.deps import get_current_user
+from aiadaptiv.models import User
+from aiadaptiv.users import (
     get_or_create_user,
     get_user_by_email,
     resolve_clearance,
@@ -283,7 +283,7 @@ def test_resolve_clearance_is_case_insensitive_and_exact_domain():
 
 
 def test_resolve_clearance_with_example_policy():
-    from kbguard.config import get_settings
+    from aiadaptiv.config import get_settings
 
     policy = get_settings().policy
     assert resolve_clearance(policy, "ceo@example.com") == 3
@@ -650,7 +650,7 @@ def test_set_clearance_unknown_user(users_db):
 
 @pytest.fixture
 def cli(users_db, monkeypatch) -> Callable[..., Any]:
-    from kbguard.cli import app as cli_app
+    from aiadaptiv.cli import app as cli_app
 
     @contextmanager
     def _scope() -> Iterator[Session]:
@@ -669,7 +669,7 @@ def cli(users_db, monkeypatch) -> Callable[..., Any]:
 
 
 def test_cli_registers_users_commands():
-    from kbguard.cli import app as cli_app
+    from aiadaptiv.cli import app as cli_app
 
     result = CliRunner().invoke(cli_app, ["users", "--help"])
     assert result.exit_code == 0

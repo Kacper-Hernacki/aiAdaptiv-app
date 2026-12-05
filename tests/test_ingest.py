@@ -13,8 +13,8 @@ import pytest
 from sqlalchemy import select
 from typer.testing import CliRunner
 
-from kbguard import ingest
-from kbguard.ingest import (
+from aiadaptiv import ingest
+from aiadaptiv.ingest import (
     EmptyDocument,
     FileTooLarge,
     IngestError,
@@ -24,7 +24,7 @@ from kbguard.ingest import (
     chunk,
     extract_text,
 )
-from kbguard.models import Chunk, Document
+from aiadaptiv.models import Chunk, Document
 
 
 def make_pdf(*pages: str) -> bytes:
@@ -250,7 +250,7 @@ def test_add_document_rejects_empty_text():
 
 
 def test_cli_docs_help():
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     result = CliRunner().invoke(app, ["docs", "--help"])
     assert result.exit_code == 0
@@ -258,7 +258,7 @@ def test_cli_docs_help():
 
 
 def test_cli_docs_add_rejects_unknown_level(tmp_path):
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     path = tmp_path / "a.txt"
     path.write_text("hello")
@@ -324,7 +324,7 @@ def test_deleting_document_deletes_chunks(db):
 @pytest.fixture
 def cli_session(db, monkeypatch):
     """Point the CLI's session_scope at the test's rolled-back session."""
-    from kbguard import db as kbdb
+    from aiadaptiv import db as kbdb
 
     @contextmanager
     def scope():
@@ -336,7 +336,7 @@ def cli_session(db, monkeypatch):
 
 
 def test_cli_docs_add_and_list(cli_session, tmp_path):
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     path = tmp_path / "handbook.md"
     path.write_text("# Handbook\n\nThe office opens at nine.")

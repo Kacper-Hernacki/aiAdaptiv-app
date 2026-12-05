@@ -19,11 +19,11 @@ import pytest
 from sqlalchemy import func, select
 from typer.testing import CliRunner
 
-from kbguard import budget, chat, llm, redact, retrieval
-from kbguard.config import Policy
-from kbguard.ingest import add_document
-from kbguard.models import RequestLog
-from kbguard.retrieval import RetrievedChunk
+from aiadaptiv import budget, chat, llm, redact, retrieval
+from aiadaptiv.config import Policy
+from aiadaptiv.ingest import add_document
+from aiadaptiv.models import RequestLog
+from aiadaptiv.retrieval import RetrievedChunk
 
 PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED = 0, 1, 2, 3
 
@@ -552,8 +552,8 @@ def test_api_log_requires_login(client):
 
 
 def test_log_tail_cli(db, make_user, policy, monkeypatch):
-    from kbguard import db as kbdb
-    from kbguard.cli import app as cli_app
+    from aiadaptiv import db as kbdb
+    from aiadaptiv.cli import app as cli_app
 
     _seed(db)
     user = make_user(INTERNAL, email="tail@example.com")

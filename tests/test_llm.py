@@ -9,8 +9,8 @@ from typing import Any
 import litellm
 import pytest
 
-from kbguard import llm
-from kbguard.config import Policy
+from aiadaptiv import llm
+from aiadaptiv.config import Policy
 
 PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED = 0, 1, 2, 3
 MSGS = [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}]
@@ -84,7 +84,7 @@ def test_route_unknown_name_is_refused_not_replaced():
 
 
 def test_route_example_policy():
-    from kbguard.config import get_settings
+    from aiadaptiv.config import get_settings
 
     policy = get_settings().policy
     assert llm.route(policy, RESTRICTED, "gpt-4o-mini").name == "local"
@@ -146,7 +146,7 @@ def test_cost_litellm_failure_gives_zero(monkeypatch):
 
 def test_cost_unknown_model_gives_zero():
     spec = _policy(
-        {"name": "x", "litellm_model": "openai/no-such-model-kbguard", "max_level": 0}
+        {"name": "x", "litellm_model": "openai/no-such-model-aiadaptiv", "max_level": 0}
     ).models[0]
     assert llm.complete(spec, MSGS, mock_response="hi").cost_usd == Decimal("0")
 

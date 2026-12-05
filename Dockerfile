@@ -1,4 +1,4 @@
-# kbguard app image. Written per PLAN.md step 1; not built in the build
+# aiAdaptiv app image. Written per PLAN.md step 1; not built in the build
 # sessions (owner runs `docker compose up`).
 FROM python:3.12-slim
 
@@ -10,8 +10,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/.venv \
     PATH="/app/.venv/bin:$PATH" \
-    KBGUARD_POLICY_FILE=/app/kbguard.example.yaml \
-    KBGUARD_FASTEMBED_CACHE_DIR=/app/cache/fastembed
+    AIADAPTIV_POLICY_FILE=/app/aiadaptiv.example.yaml \
+    AIADAPTIV_FASTEMBED_CACHE_DIR=/app/cache/fastembed
 
 WORKDIR /app
 
@@ -27,12 +27,12 @@ RUN uv sync --frozen --no-dev
 # Keep the model version in step with spaCy's minor version (3.8.x). ---
 RUN uv pip install --python /app/.venv/bin/python https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 
-COPY kbguard.example.yaml ./
+COPY aiadaptiv.example.yaml ./
 
-RUN useradd --create-home --uid 1000 kbguard \
+RUN useradd --create-home --uid 1000 aiadaptiv \
     && mkdir -p /app/cache/fastembed \
-    && chown -R kbguard:kbguard /app/cache
-USER kbguard
+    && chown -R aiadaptiv:aiadaptiv /app/cache
+USER aiadaptiv
 
 EXPOSE 8000
-CMD ["sh", "-c", "kbguard initdb && exec uvicorn kbguard.app:create_app --factory --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "aiadaptiv initdb && exec uvicorn aiadaptiv.app:create_app --factory --host 0.0.0.0 --port 8000"]

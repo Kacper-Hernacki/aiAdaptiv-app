@@ -1,33 +1,33 @@
-# Access policy (`kbguard.yaml`)
+# Access policy (`aiadaptiv.yaml`)
 
 The policy file decides who can read what, which models may see which
 documents, and how much may be spent. Start from the example:
 
 ```bash
-cp kbguard.example.yaml kbguard.yaml
+cp aiadaptiv.example.yaml aiadaptiv.yaml
 ```
 
 ## Using your own file with docker compose
 
-The image includes `kbguard.example.yaml`, and that's what the app uses by
+The image includes `aiadaptiv.example.yaml`, and that's what the app uses by
 default. To use your own file, add it to the `app` service in
 `docker-compose.yml`:
 
 ```yaml
   app:
     volumes:
-      - ./kbguard.yaml:/app/kbguard.yaml:ro
+      - ./aiadaptiv.yaml:/app/aiadaptiv.yaml:ro
 ```
 
 and in `.env`:
 
 ```bash
-KBGUARD_POLICY_FILE_IN_CONTAINER=/app/kbguard.yaml
+AIADAPTIV_POLICY_FILE_IN_CONTAINER=/app/aiadaptiv.yaml
 ```
 
-When you run kbguard outside Docker, it reads the file named by
-`KBGUARD_POLICY_FILE` (default `kbguard.yaml` in the current directory). If
-that file doesn't exist, kbguard starts with built-in defaults and no admins.
+When you run aiAdaptiv app outside Docker, it reads the file named by
+`AIADAPTIV_POLICY_FILE` (default `aiadaptiv.yaml` in the current directory). If
+that file doesn't exist, aiAdaptiv app starts with built-in defaults and no admins.
 
 ## Levels and clearance
 
@@ -46,7 +46,7 @@ A user's clearance is set at every sign-in, by the first match of:
 2. `domains:` — per email domain, for example `example.com: internal`
 3. `default_clearance:` for everyone else
 
-`kbguard users set-level <email> <level>` changes a user's stored clearance.
+`aiadaptiv users set-level <email> <level>` changes a user's stored clearance.
 The policy is applied again at the next sign-in, so keep `users:` in step with
 it for permanent changes.
 
@@ -57,7 +57,7 @@ admins: [admin@example.com]
 ```
 
 Admins can upload and delete documents, and read the request log
-(`/api/log`, `kbguard log tail`). They can only upload at or below their own
+(`/api/log`, `aiadaptiv log tail`). They can only upload at or below their own
 clearance, so give admins a matching entry in `users:`.
 
 ## Models, budgets, redaction

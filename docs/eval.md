@@ -1,19 +1,19 @@
-# The one-command test (`kbguard eval`)
+# The one-command test (`aiadaptiv eval`)
 
 ```bash
-docker compose run --rm app kbguard eval            # with the configured model
-docker compose run --rm app kbguard eval --offline  # no model needed
+docker compose run --rm app aiadaptiv eval            # with the configured model
+docker compose run --rm app aiadaptiv eval --offline  # no model needed
 ```
 
-The eval measures two things: whether kbguard answers questions correctly, and
+The eval measures two things: whether aiAdaptiv app answers questions correctly, and
 whether it ever shows anyone content above their clearance. Its numbers are
 the ones quoted in the README.
 
 ## What it does
 
 1. **Isolated database.** It creates a throwaway database
-   (`kbguard_eval_<random>`) on the Postgres server from
-   `KBGUARD_DATABASE_URL` (or `--server-url`) and drops it afterwards, unless
+   (`aiadaptiv_eval_<random>`) on the Postgres server from
+   `AIADAPTIV_DATABASE_URL` (or `--server-url`) and drops it afterwards, unless
    you pass `--keep-db`. Your real documents and users are never touched.
 2. **Fictional corpus.** It seeds twelve short documents for an invented
    company, "Fernhill Instruments": three at each level from `public` to

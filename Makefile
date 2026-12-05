@@ -24,4 +24,4 @@ down:
 	docker compose down
 
 initdb:
-	uv run kbguard initdb
+	uv run aiadaptiv initdb

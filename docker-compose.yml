@@ -7,15 +7,15 @@ services:
   db:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: kbguard
-      POSTGRES_PASSWORD: kbguard
-      POSTGRES_DB: kbguard
+      POSTGRES_USER: aiadaptiv
+      POSTGRES_PASSWORD: aiadaptiv
+      POSTGRES_DB: aiadaptiv
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U kbguard -d kbguard"]
+      test: ["CMD-SHELL", "pg_isready -U aiadaptiv -d aiadaptiv"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -49,15 +49,15 @@ services:
       - path: .env
         required: false
     environment:
-      KBGUARD_DATABASE_URL: postgresql+psycopg://kbguard:kbguard@db:5432/kbguard
+      AIADAPTIV_DATABASE_URL: postgresql+psycopg://aiadaptiv:aiadaptiv@db:5432/aiadaptiv
       # Defaults to the example policy baked into the image. To use your own,
       # mount it and point at it, e.g.:
-      #   volumes: ["./kbguard.yaml:/app/kbguard.yaml:ro"]
-      #   KBGUARD_POLICY_FILE: /app/kbguard.yaml
-      KBGUARD_POLICY_FILE: ${KBGUARD_POLICY_FILE_IN_CONTAINER:-/app/kbguard.example.yaml}
+      #   volumes: ["./aiadaptiv.yaml:/app/aiadaptiv.yaml:ro"]
+      #   AIADAPTIV_POLICY_FILE: /app/aiadaptiv.yaml
+      AIADAPTIV_POLICY_FILE: ${AIADAPTIV_POLICY_FILE_IN_CONTAINER:-/app/aiadaptiv.example.yaml}
     volumes:
       - models:/app/cache
-      # `kbguard eval` writes report.md / report.json here (visible on the host).
+      # `aiadaptiv eval` writes report.md / report.json here (visible on the host).
       - ./reports:/app/reports
     depends_on:
       db:

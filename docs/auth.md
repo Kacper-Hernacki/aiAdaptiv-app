@@ -1,6 +1,6 @@
 # Sign-in: Microsoft and Google
 
-kbguard has two login modes, set by `KBGUARD_AUTH_MODE` in `.env`:
+aiAdaptiv app has two login modes, set by `AIADAPTIV_AUTH_MODE` in `.env`:
 
 - `dev` (default): a form that asks only for an email address. Use it only on
   your own machine and for the eval. Anyone who can reach the page can sign in
@@ -22,10 +22,10 @@ The callback URL is `<your base URL>/auth/<provider>/callback`:
 | Microsoft | `http://localhost:8000/auth/microsoft/callback` | `https://kb.example.com/auth/microsoft/callback` |
 | Google | `http://localhost:8000/auth/google/callback` | `https://kb.example.com/auth/google/callback` |
 
-kbguard builds the callback URL from the incoming request. Behind a TLS proxy,
+aiAdaptiv app builds the callback URL from the incoming request. Behind a TLS proxy,
 make sure the app sees `https`: uvicorn trusts `X-Forwarded-Proto` only from
 the addresses in `FORWARDED_ALLOW_IPS`, so set that variable (for example to
-your proxy's address) in `.env`. Also set `KBGUARD_COOKIE_SECURE=true`.
+your proxy's address) in `.env`. Also set `AIADAPTIV_COOKIE_SECURE=true`.
 
 ## Microsoft Entra ID
 
@@ -38,15 +38,15 @@ your proxy's address) in `.env`. Also set `KBGUARD_COOKIE_SECURE=true`.
    (tenant) ID**.
 5. **Certificates & secrets → New client secret**, and copy the value.
 6. Recommended: **Token configuration → Add optional claim → ID → `xms_edov`**.
-   kbguard refuses sign-ins where Microsoft says the email domain isn't verified.
+   aiAdaptiv app refuses sign-ins where Microsoft says the email domain isn't verified.
 
 In `.env`:
 
 ```bash
-KBGUARD_AUTH_MODE=oidc
-KBGUARD_MICROSOFT_CLIENT_ID=<application id>
-KBGUARD_MICROSOFT_CLIENT_SECRET=<secret value>
-KBGUARD_MICROSOFT_TENANT=<directory (tenant) id>
+AIADAPTIV_AUTH_MODE=oidc
+AIADAPTIV_MICROSOFT_CLIENT_ID=<application id>
+AIADAPTIV_MICROSOFT_CLIENT_SECRET=<secret value>
+AIADAPTIV_MICROSOFT_TENANT=<directory (tenant) id>
 ```
 
 **Set the tenant id in production.** The default, `common`, lets accounts from
@@ -67,11 +67,11 @@ get their clearance.
 In `.env`:
 
 ```bash
-KBGUARD_AUTH_MODE=oidc
-KBGUARD_GOOGLE_CLIENT_ID=<client id>
-KBGUARD_GOOGLE_CLIENT_SECRET=<client secret>
+AIADAPTIV_AUTH_MODE=oidc
+AIADAPTIV_GOOGLE_CLIENT_ID=<client id>
+AIADAPTIV_GOOGLE_CLIENT_SECRET=<client secret>
 ```
 
-kbguard refuses Google sign-ins whose email isn't verified.
+aiAdaptiv app refuses Google sign-ins whose email isn't verified.
 
 After editing `.env`, restart the app with `docker compose up -d app`.

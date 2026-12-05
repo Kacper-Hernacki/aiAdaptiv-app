@@ -1,6 +1,6 @@
 # Models
 
-kbguard calls models through the [LiteLLM](https://docs.litellm.ai/) Python
+aiAdaptiv app calls models through the [LiteLLM](https://docs.litellm.ai/) Python
 library, so any model LiteLLM supports can be used. Models are listed in the
 policy file in order of preference:
 
@@ -23,7 +23,7 @@ models:
   `azure/…`, `mistral/…`, `ollama/…`).
 - `api_base` — optional. Set it for self-hosted models.
 - `max_level` — the highest document level this model may see. For each
-  question, kbguard picks the first model in the list whose `max_level` covers
+  question, aiAdaptiv app picks the first model in the list whose `max_level` covers
   every document used in the answer. If none qualifies, the question is
   refused rather than sent to a model that isn't approved for that data.
 - `external: true` — the model runs outside your infrastructure. Personal data
@@ -52,6 +52,6 @@ example `qwen2.5:7b`.
 
 ## License note
 
-kbguard uses only the MIT-licensed `litellm` library. Never import from
+aiAdaptiv app uses only the MIT-licensed `litellm` library. Never import from
 LiteLLM's `enterprise/` directory or the `litellm-enterprise` package, which
 are under a separate, paid license.

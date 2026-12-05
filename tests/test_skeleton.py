@@ -9,11 +9,11 @@ from fastapi import Depends
 from sqlalchemy import inspect, text
 from typer.testing import CliRunner
 
-from kbguard.config import Policy, PolicyError, get_settings, load_policy
-from kbguard.db import get_session
-from kbguard.deps import get_current_user, require_admin
-from kbguard.embeddings import EMBEDDING_DIM, embed, hash_embed
-from kbguard.models import User
+from aiadaptiv.config import Policy, PolicyError, get_settings, load_policy
+from aiadaptiv.db import get_session
+from aiadaptiv.deps import get_current_user, require_admin
+from aiadaptiv.embeddings import EMBEDDING_DIM, embed, hash_embed
+from aiadaptiv.models import User
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,7 +28,7 @@ def test_settings_from_env():
     settings = get_settings()
     assert settings.embedding_backend == "hash"
     assert settings.auth_mode == "dev"
-    assert settings.policy_file == ROOT / "kbguard.example.yaml"
+    assert settings.policy_file == ROOT / "aiadaptiv.example.yaml"
 
 
 def test_example_policy_loads():
@@ -88,7 +88,7 @@ def test_hash_backend_does_not_load_fastembed():
 
 
 def test_cli_lists_initdb():
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     result = CliRunner().invoke(app, ["--help"])
     assert result.exit_code == 0
@@ -114,7 +114,7 @@ def test_require_admin_with_override(app, client, login_as):
     assert client.get("/_admin").json() == {"email": "b@example.com"}
 
 
-# ---- needs Postgres (skipped when KBGUARD_TEST_DATABASE_URL is unreachable) ----
+# ---- needs Postgres (skipped when AIADAPTIV_TEST_DATABASE_URL is unreachable) ----
 
 
 def test_init_db_creates_schema(db_engine):

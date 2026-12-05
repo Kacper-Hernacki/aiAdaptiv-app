@@ -1,0 +1,233 @@
+"""Settings (environment) and Policy (aiadaptiv.yaml).
+
+`get_settings()` is the single entry point. Settings come from environment
+variables prefixed `AIADAPTIV_` (and an optional `.env` file); the access policy
+comes from the YAML file named by `AIADAPTIV_POLICY_FILE`.
+
+Access levels are ordered integers: the position of the name in
+`policy.levels` (default public=0, internal=1, confidential=2, restricted=3).
+Everywhere outside this module levels are plain ints; the YAML may use names
+or ints and they are converted here.
+"""
+
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger(__name__)
+
+DEFAULT_LEVELS = ["public", "internal", "confidential", "restricted"]
+
+
+class PolicyError(ValueError):
+    """The policy file is missing required structure or names an unknown level."""
+
+
+class ModelConfig(BaseModel):
+    """One approved model. `max_level` is the highest document level it may see."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    litellm_model: str
+    api_base: str | None = None
+    external: bool = False  # external=True => Presidio redaction before the call
+    max_level: int
+    # Prices per 1k tokens. None means "ask litellm.completion_cost, else 0".
+    input_cost_per_1k: float | None = None
+    output_cost_per_1k: float | None = None
+
+
+class Budgets(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    per_user_monthly_usd: float = 5.0
+    global_monthly_usd: float = 100.0
+
+
+class Redaction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled_for_external: bool = True
+    enabled_for_internal: bool = False
+    entities: list[str] = Field(
+        default_factory=lambda: [
+            "PERSON",
+            "EMAIL_ADDRESS",
+            "PHONE_NUMBER",
+            "IBAN_CODE",
+            "CREDIT_CARD",
+        ]
+    )
+    # spaCy model Presidio loads (step 5). Not in the PLAN.md YAML; optional.
+    spacy_model: str = "en_core_web_sm"
+
+
+def _default_models() -> list[dict[str, Any]]:
+    return [
+        {
+            "name": "local",
+            "litellm_model": "ollama/qwen2.5:1.5b",
+            "api_base": "http://ollama:11434",
+            "external": False,
+            "max_level": len(DEFAULT_LEVELS) - 1,
+            "input_cost_per_1k": 0,
+            "output_cost_per_1k": 0,
+        }
+    ]
+
+
+class Policy(BaseModel):
+    """Parsed aiadaptiv.yaml. All level fields are ints after validation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    levels: list[str] = Field(default_factory=lambda: list(DEFAULT_LEVELS))
+    default_clearance: int = 1
+    admins: list[str] = Field(default_factory=list)
+    users: dict[str, int] = Field(default_factory=dict)  # email -> clearance
+    domains: dict[str, int] = Field(default_factory=dict)  # domain -> clearance
+    models: list[ModelConfig] = Field(
+        default_factory=lambda: [ModelConfig(**m) for m in _default_models()]
+    )
+    budgets: Budgets = Field(default_factory=Budgets)
+    redaction: Redaction = Field(default_factory=Redaction)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _levels_to_ints(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        levels = data.get("levels") or list(DEFAULT_LEVELS)
+        if len(set(levels)) != len(levels):
+            raise PolicyError(f"duplicate level names in {levels}")
+        data["levels"] = levels
+
+        def conv(value: Any, where: str) -> int:
+            return _level_to_int(levels, value, where)
+
+        if "default_clearance" in data:
+            data["default_clearance"] = conv(data["default_clearance"], "default_clearance")
+        data["admins"] = [str(a).strip().lower() for a in data.get("admins") or []]
+        data["users"] = {
+            str(k).strip().lower(): conv(v, f"users.{k}")
+            for k, v in (data.get("users") or {}).items()
+        }
+        data["domains"] = {
+            str(k).strip().lower(): conv(v, f"domains.{k}")
+            for k, v in (data.get("domains") or {}).items()
+        }
+        if data.get("models") is not None:
+            models = []
+            for m in data["models"]:
+                if isinstance(m, dict):
+                    m = dict(m)
+                    # A model with no max_level may only see public documents.
+                    m["max_level"] = conv(
+                        m.get("max_level", 0), f"models.{m.get('name')}.max_level"
+                    )
+                models.append(m)
+            data["models"] = models
+        return data
+
+    @model_validator(mode="after")
+    def _check(self) -> Policy:
+        if not self.models:
+            raise PolicyError("policy must list at least one model")
+        names = [m.name for m in self.models]
+        if len(set(names)) != len(names):
+            raise PolicyError(f"duplicate model names in {names}")
+        return self
+
+    # ---- helpers -------------------------------------------------------
+    @property
+    def max_level(self) -> int:
+        return len(self.levels) - 1
+
+    def level_value(self, level: str | int) -> int:
+        """Level name or int -> validated int. Raises PolicyError if unknown."""
+        return _level_to_int(self.levels, level, "level")
+
+    def level_name(self, value: int) -> str:
+        if not 0 <= value < len(self.levels):
+            raise PolicyError(f"level {value} out of range 0..{self.max_level}")
+        return self.levels[value]
+
+    def model(self, name: str) -> ModelConfig | None:
+        return next((m for m in self.models if m.name == name), None)
+
+
+def _level_to_int(levels: list[str], value: Any, where: str) -> int:
+    if isinstance(value, bool):
+        raise PolicyError(f"{where}: invalid level {value!r}")
+    if isinstance(value, int):
+        if 0 <= value < len(levels):
+            return value
+        raise PolicyError(f"{where}: level {value} out of range 0..{len(levels) - 1}")
+    if isinstance(value, str):
+        name = value.strip().lower()
+        if name in levels:
+            return levels.index(name)
+        if name.isdigit():
+            return _level_to_int(levels, int(name), where)
+    raise PolicyError(f"{where}: unknown level {value!r}; known: {levels}")
+
+
+def load_policy(path: str | Path) -> Policy:
+    """Read and validate a policy YAML file."""
+    path = Path(path)
+    with path.open(encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh) or {}
+    if not isinstance(raw, dict):
+        raise PolicyError(f"{path}: top level must be a mapping")
+    return Policy.model_validate(raw)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AIADAPTIV_", env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://aiadaptiv:aiadaptiv@localhost:5433/aiadaptiv"
+    secret_key: str = "dev-insecure-change-me"
+    auth_mode: Literal["oidc", "dev"] = "dev"
+    # Mark the session cookie Secure (set true behind HTTPS).
+    cookie_secure: bool = False
+
+    microsoft_client_id: str | None = None
+    microsoft_client_secret: str | None = None
+    microsoft_tenant: str = "common"  # multi-tenant Entra ID endpoint
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+
+    embedding_backend: Literal["fastembed", "hash"] = "fastembed"
+    fastembed_cache_dir: str | None = None
+
+    policy_file: Path = Path("aiadaptiv.yaml")
+
+    _policy: Policy | None = PrivateAttr(default=None)
+
+    @property
+    def policy(self) -> Policy:
+        if self._policy is None:
+            if self.policy_file.exists():
+                self._policy = load_policy(self.policy_file)
+            else:
+                log.warning(
+                    "policy file %s not found; using built-in defaults (no admins)",
+                    self.policy_file,
+                )
+                self._policy = Policy()
+        return self._policy
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Process-wide settings. Tests call `get_settings.cache_clear()` after changing env."""
+    return Settings()

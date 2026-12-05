@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from kbguard import budget
-from kbguard.config import Policy
-from kbguard.models import RequestLog
+from aiadaptiv import budget
+from aiadaptiv.config import Policy
+from aiadaptiv.models import RequestLog
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 

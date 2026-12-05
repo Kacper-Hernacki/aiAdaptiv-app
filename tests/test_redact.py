@@ -14,8 +14,8 @@ import importlib.util
 import pytest
 from presidio_analyzer import RecognizerResult
 
-from kbguard import redact as rd
-from kbguard.config import ModelConfig, Policy, Redaction
+from aiadaptiv import redact as rd
+from aiadaptiv.config import ModelConfig, Policy, Redaction
 
 ALL = ["PERSON", "EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "CREDIT_CARD"]
 
@@ -202,16 +202,16 @@ def test_should_redact_default_policy():
 
 def test_missing_spacy_model_raises_clear_error():
     rd.clear_analyzer_cache()
-    with pytest.raises(rd.RedactionUnavailable, match="kbguard_no_such_model.*spacy download"):
-        rd.get_analyzer("kbguard_no_such_model")
+    with pytest.raises(rd.RedactionUnavailable, match="aiadaptiv_no_such_model.*spacy download"):
+        rd.get_analyzer("aiadaptiv_no_such_model")
 
 
 def test_default_analyzer_uses_policy_model_and_fails_closed(monkeypatch):
     # With no analyzer injected and the model missing, redact() raises
     # instead of returning unredacted text.
-    from kbguard.config import get_settings
+    from aiadaptiv.config import get_settings
 
-    monkeypatch.setattr(get_settings().policy.redaction, "spacy_model", "kbguard_no_such_model")
+    monkeypatch.setattr(get_settings().policy.redaction, "spacy_model", "aiadaptiv_no_such_model")
     rd.clear_analyzer_cache()
     with pytest.raises(rd.RedactionUnavailable):
         rd.redact("Jan Kowalski, jan@example.com", ALL)

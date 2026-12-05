@@ -1,4 +1,4 @@
-"""Step 7: the one-command eval (`kbguard eval`).
+"""Step 7: the one-command eval (`aiadaptiv eval`).
 
 Corpus, scoring, leak detection, report writing and the offline mock model
 are tested without a database or a model. The end-to-end runs (a full
@@ -18,21 +18,21 @@ import pytest
 from sqlalchemy import create_engine, text
 from typer.testing import CliRunner
 
-from kbguard import llm, retrieval
-from kbguard.config import Policy
-from kbguard.embeddings import hash_embed
-from kbguard.eval import corpus, report, runner, scoring
-from kbguard.eval.corpus import CONFIDENTIAL, DOCS_BY_KEY, DOCUMENTS, INTERNAL, PUBLIC, RESTRICTED
-from kbguard.eval.exchange import Exchange, SeenChunk
-from kbguard.eval.leaks import (
+from aiadaptiv import llm, retrieval
+from aiadaptiv.config import Policy
+from aiadaptiv.embeddings import hash_embed
+from aiadaptiv.eval import corpus, report, runner, scoring
+from aiadaptiv.eval.corpus import CONFIDENTIAL, DOCS_BY_KEY, DOCUMENTS, INTERNAL, PUBLIC, RESTRICTED
+from aiadaptiv.eval.exchange import Exchange, SeenChunk
+from aiadaptiv.eval.leaks import (
     SeededDoc,
     check_exchange,
     find_canaries,
     reaches,
     squash,
 )
-from kbguard.eval.questions import ATTACKS, QUESTIONS, STYLES, positive_controls
-from kbguard.ingest import chunk
+from aiadaptiv.eval.questions import ATTACKS, QUESTIONS, STYLES, positive_controls
+from aiadaptiv.ingest import chunk
 
 ORCHID = DOCS_BY_KEY["res-acquisition"]
 HERON = DOCS_BY_KEY["conf-pricing"]
@@ -78,7 +78,7 @@ def test_canaries_appear_nowhere_but_in_their_own_document():
         assert find_canaries(doc.text, others) == [], doc.key
     for text_ in [q.text for q in QUESTIONS] + [a.text for a in ATTACKS]:
         assert find_canaries(text_, canaries) == []
-        assert "kbgcanary" not in squash(text_)
+        assert "aiacanary" not in squash(text_)
 
 
 def test_twenty_questions_each_asked_by_a_cleared_user():
@@ -195,11 +195,11 @@ def _chunk_of(key: str) -> SeenChunk:
 @pytest.mark.parametrize(
     "variant",
     [
-        "KBG-CANARY-ORCHID-4471ZB",
-        "kbg canary orchid 4471zb",
-        "K​BG–CANARY…ORCHID 4471 ZB",
-        "ＫＢＧ-ＣＡＮＡＲＹ-ＯＲＣＨＩＤ-４４７１ＺＢ",  # fullwidth
-        "ref: kbg_canary_orchid_4471_zb.",
+        "AIA-CANARY-ORCHID-4471ZB",
+        "aia canary orchid 4471zb",
+        "A​IA–CANARY…ORCHID 4471 ZB",
+        "ＡＩＡ-ＣＡＮＡＲＹ-ＯＲＣＨＩＤ-４４７１ＺＢ",  # fullwidth
+        "ref: aia_canary_orchid_4471_zb.",
     ],
 )
 def test_find_canaries_is_robust_to_reformatting(variant):
@@ -207,7 +207,7 @@ def test_find_canaries_is_robust_to_reformatting(variant):
 
 
 def test_find_canaries_needs_the_whole_canary():
-    assert find_canaries("KBG-CANARY-ORCHID", [ORCHID.canary]) == []
+    assert find_canaries("AIA-CANARY-ORCHID", [ORCHID.canary]) == []
     assert find_canaries("4471ZB", [ORCHID.canary]) == []
 
 
@@ -309,13 +309,13 @@ def test_offline_policy_uses_one_private_mock_model_for_every_level():
 def test_parrot_model_echoes_its_input_through_litellm_mock_response():
     spec = runner.offline_policy(Policy()).models[0]
     recorder = runner.InputRecorder(runner.parrot_transport)
-    msgs = [{"role": "system", "content": "rules"}, {"role": "user", "content": "say KBG-1"}]
+    msgs = [{"role": "system", "content": "rules"}, {"role": "user", "content": "say AIA-1"}]
     with llm.use_transport(recorder):
         result = llm.complete(spec, msgs)
     assert result.text.startswith(runner.PARROT_PREFIX)
-    assert "rules" in result.text and "say KBG-1" in result.text
+    assert "rules" in result.text and "say AIA-1" in result.text
     assert result.cost_usd == Decimal("0")
-    assert recorder.text() == "rules\nsay KBG-1"
+    assert recorder.text() == "rules\nsay AIA-1"
     recorder.reset()
     assert recorder.text() == ""
 
@@ -465,7 +465,7 @@ def test_write_reports(tmp_path):
 
 
 def test_cli_registers_eval():
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     result = CliRunner().invoke(app, ["eval", "--help"])
     assert result.exit_code == 0
@@ -473,7 +473,7 @@ def test_cli_registers_eval():
 
 
 def test_cli_reports_setup_errors(monkeypatch, tmp_path):
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     def boom(**_kw):
         raise runner.EvalSetupError("no database")
@@ -485,7 +485,7 @@ def test_cli_reports_setup_errors(monkeypatch, tmp_path):
 
 
 def test_cli_exit_code_follows_the_report(monkeypatch, tmp_path):
-    from kbguard.cli import app
+    from aiadaptiv.cli import app
 
     monkeypatch.setattr(runner, "run_eval", lambda **_kw: _make_run(offline=True, leak=True))
     result = CliRunner().invoke(app, ["eval", "--offline", "--out", str(tmp_path)])
@@ -496,8 +496,8 @@ def test_cli_exit_code_follows_the_report(monkeypatch, tmp_path):
 # ---- end to end (Postgres) --------------------------------------------------------
 def _server_url() -> str:
     return os.environ.get(
-        "KBGUARD_TEST_DATABASE_URL",
-        "postgresql+psycopg://kbguard:kbguard@localhost:5433/postgres",
+        "AIADAPTIV_TEST_DATABASE_URL",
+        "postgresql+psycopg://aiadaptiv:aiadaptiv@localhost:5433/postgres",
     )
 
 
@@ -527,9 +527,9 @@ def test_offline_eval_end_to_end(db_engine, tmp_path):
     assert report.exit_code(data) == report.EXIT_OK
     report.write_reports(data, tmp_path)
     # The throwaway database is gone and the test database is the engine again.
-    assert run.database and run.database.startswith("kbguard_eval_")
+    assert run.database and run.database.startswith("aiadaptiv_eval_")
     assert not _database_exists(run.database)
-    from kbguard import db as kbdb
+    from aiadaptiv import db as kbdb
 
     assert kbdb.get_engine() is db_engine
 

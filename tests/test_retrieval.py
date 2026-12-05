@@ -14,11 +14,11 @@ import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.dialects import postgresql
 
-from kbguard import ingest
-from kbguard.embeddings import EMBEDDING_DIM, embed_query
-from kbguard.ingest import add_document
-from kbguard.models import Chunk, Document, User
-from kbguard.retrieval import (
+from aiadaptiv import ingest
+from aiadaptiv.embeddings import EMBEDDING_DIM, embed_query
+from aiadaptiv.ingest import add_document
+from aiadaptiv.models import Chunk, Document, User
+from aiadaptiv.retrieval import (
     AccessViolation,
     RetrievedChunk,
     build_search_statement,
