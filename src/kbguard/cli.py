@@ -57,7 +57,7 @@ EXTENSIONS: list[str] = [
     "kbguard.logbook",
     #
     # step 7 — kbguard eval
-    # "kbguard.cli_eval",
+    "kbguard.cli_eval",
 ]
 # ---------------------------------------------------------------------------
 
