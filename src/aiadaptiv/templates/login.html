@@ -23,7 +23,7 @@
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 
   {% for p in providers %}
-    <a class="provider" href="/login/{{ p.name }}">Sign in with {{ p.label }}</a>
+    <a class="provider" href="/login/{{ p.name }}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with {{ p.label }}</a>
   {% endfor %}
 
   {% if not providers and not dev_mode %}
@@ -39,6 +39,7 @@
       <input id="email" name="email" type="email" required autocomplete="email">
       <label for="name">Name (optional)</label>
       <input id="name" name="name" type="text" autocomplete="name">
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <button type="submit">Sign in</button>
     </form>
   {% endif %}

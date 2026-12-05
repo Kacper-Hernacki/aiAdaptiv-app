@@ -39,6 +39,7 @@ from aiadaptiv.auth import (
     configured_providers,
     identity_from_claims,
     microsoft_issuer_valid,
+    safe_next,
 )
 from aiadaptiv.config import Policy, Settings
 from aiadaptiv.deps import get_current_user
@@ -244,15 +245,23 @@ def _google_claims(email: str | None = "carol@partner.org", **extra: Any) -> dic
     return claims
 
 
-def _start_login(client: TestClient, provider: str) -> dict[str, str]:
-    response = client.get(f"/login/{provider}", follow_redirects=False)
+def _start_login(
+    client: TestClient, provider: str, params: dict[str, str] | None = None
+) -> dict[str, str]:
+    response = client.get(f"/login/{provider}", params=params, follow_redirects=False)
     assert response.status_code == 302, response.text
     query = {k: v[0] for k, v in parse_qs(urlparse(response.headers["location"]).query).items()}
     return query
 
 
-def _oidc_login(client: TestClient, idp: FakeIdP, provider: str, claims: dict[str, Any]) -> Any:
-    query = _start_login(client, provider)
+def _oidc_login(
+    client: TestClient,
+    idp: FakeIdP,
+    provider: str,
+    claims: dict[str, Any],
+    params: dict[str, str] | None = None,
+) -> Any:
+    query = _start_login(client, provider, params)
     idp.claims = {**claims, "nonce": query["nonce"]}
     return client.get(
         f"/auth/{provider}/callback",
@@ -709,3 +718,155 @@ def test_cli_set_level_errors(cli, users_db):
     assert "policy file" in pinned.output
     assert get_user_by_email(users_db, "bob@example.com").clearance == 1
     assert get_user_by_email(users_db, "ceo@example.com").clearance == 3
+
+
+# ---------------------------------------------------------------------------
+# `next` after sign-in (open-redirect guard)
+# ---------------------------------------------------------------------------
+
+GOOD_NEXT = ["/", "/ask", "/documents/3", "/documents?level=internal&x=1", "/a/b#frag", "/%2F%2Fx"]
+BAD_NEXT = [
+    None,
+    "",
+    "ask",
+    "//evil.example",
+    "//evil.example/ask",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "/ask\\x",
+    "http://evil.example/",
+    "https://evil.example",
+    "HTTPS://evil.example",
+    "javascript:alert(1)",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r\nSet-Cookie:x=1",
+    " /ask",
+    "/ask me",
+    "/\u00e9",
+    "/\uff0f\uff0fevil.example",
+    "/" + "a" * 2001,
+    ["/ask"],
+    42,
+]
+
+
+@pytest.mark.parametrize("target", GOOD_NEXT)
+def test_safe_next_accepts_relative_paths(target):
+    assert safe_next(target) == target
+
+
+@pytest.mark.parametrize("target", BAD_NEXT, ids=repr)
+def test_safe_next_refuses_everything_else(target):
+    assert safe_next(target) == "/"
+    assert safe_next(target, "/login") == "/login"
+
+
+def test_dev_login_redirects_to_next(make_app):
+    _, client = make_app(auth_mode="dev")
+    response = client.post(
+        "/login/dev",
+        data={"email": "x@example.com", "next": "/documents?id=3"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/documents?id=3"
+    assert client.get("/_whoami").status_code == 200
+
+
+def test_dev_login_next_from_query(make_app):
+    _, client = make_app(auth_mode="dev")
+    response = client.post(
+        "/login/dev",
+        params={"next": "/ask"},
+        data={"email": "x@example.com"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/ask"
+
+
+@pytest.mark.parametrize(
+    "target", ["//evil.example", "https://evil.example/x", "/\\evil.example", "/\t/evil"]
+)
+def test_dev_login_refuses_unsafe_next(make_app, target):
+    _, client = make_app(auth_mode="dev")
+    for kwargs in (
+        {"data": {"email": "x@example.com", "next": target}},
+        {"data": {"email": "x@example.com"}, "params": {"next": target}},
+    ):
+        response = client.post("/login/dev", follow_redirects=False, **kwargs)
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+
+
+def test_dev_login_error_keeps_next(make_app):
+    _, client = make_app(auth_mode="dev")
+    response = client.post("/login/dev", data={"email": "nope", "next": "/ask"})
+    assert response.status_code == 400
+    assert 'name="next" value="/ask"' in response.text
+
+
+def test_login_page_passes_safe_next_on(make_app):
+    _, client = make_app(auth_mode="dev")
+    page = client.get("/login", params={"next": "/documents?id=3"}).text
+    assert 'href="/login/microsoft?next=/documents%3Fid%3D3"' in page
+    assert 'href="/login/google?next=/documents%3Fid%3D3"' in page
+    assert 'name="next" value="/documents?id=3"' in page
+    page = client.get("/login/dev", params={"next": "/ask"}).text
+    assert 'name="next" value="/ask"' in page
+
+
+def test_login_page_drops_unsafe_next(make_app):
+    _, client = make_app(auth_mode="dev")
+    page = client.get("/login", params={"next": "//evil.example"}).text
+    assert "evil.example" not in page
+    assert 'href="/login/microsoft"' in page
+    assert 'name="next"' not in page
+
+
+def test_oidc_login_keeps_next_through_round_trip(make_app, idp):
+    _, client = make_app()
+    response = _oidc_login(
+        client, idp, "microsoft", _ms_claims(), params={"next": "/documents?id=3"}
+    )
+    assert response.status_code == 303, response.text
+    assert response.headers["location"] == "/documents?id=3"
+    assert client.get("/_whoami").json()["email"] == "alice@example.com"
+
+
+@pytest.mark.parametrize(
+    "target", ["//evil.example", "https://evil.example", "/\\evil.example", "/\n/evil"]
+)
+def test_oidc_login_refuses_unsafe_next(make_app, idp, target):
+    _, client = make_app()
+    response = _oidc_login(client, idp, "google", _google_claims(), params={"next": target})
+    assert response.status_code == 303, response.text
+    assert response.headers["location"] == "/"
+
+
+def test_oidc_next_is_not_reused_by_a_later_login(make_app, idp):
+    _, client = make_app()
+    # First attempt with a next, abandoned; second attempt without one.
+    _start_login(client, "google", {"next": "/ask"})
+    response = _oidc_login(client, idp, "google", _google_claims())
+    assert response.headers["location"] == "/"
+
+
+def test_oidc_next_is_used_once(make_app, idp):
+    _, client = make_app()
+    response = _oidc_login(client, idp, "google", _google_claims(), params={"next": "/ask"})
+    assert response.headers["location"] == "/ask"
+    # The session was replaced at sign-in: no leftover next.
+    response = _oidc_login(client, idp, "microsoft", _ms_claims())
+    assert response.headers["location"] == "/"
+
+
+def test_oidc_failure_keeps_next_on_login_page(make_app, idp):
+    _, client = make_app()
+    _start_login(client, "microsoft", {"next": "/ask"})
+    response = client.get(
+        "/auth/microsoft/callback",
+        params={"error": "access_denied", "error_description": "User cancelled"},
+    )
+    assert response.status_code == 400
+    assert 'href="/login/microsoft?next=/ask"' in response.text
