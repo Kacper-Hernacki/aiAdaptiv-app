@@ -1,0 +1,244 @@
+# kbguard MVP plan
+
+Working name **kbguard** is provisional. Spec: the open-core decision of
+2026-12-04 (summarised in README.md). Target: first version done on
+2026-12-05/06.
+
+## MVP is done when
+
+1. `docker compose up` brings the app up locally (app, Postgres, Ollama).
+2. A user can log in (Microsoft, Google, or dev login when no OIDC app is
+   configured), upload documents at different access levels, and ask questions.
+3. `docker compose run --rm app kbguard eval` passes: 20 questions answered and
+   reported, **zero restricted-content leaks**.
+
+## Why this stack
+
+Python 3.12 + FastAPI because LiteLLM and Presidio are Python libraries: the
+core calls them in-process, with no extra gateway or sidecar to ship. Postgres
++ pgvector keeps everything in one database and makes the access filter a SQL
+`WHERE` clause on the vector search, so a restricted chunk is never even loaded
+for a user without clearance. fastembed embeds locally (nothing leaves the box
+to be embedded). Ollama gives a private default model with no API keys, which
+is also what makes the one-command test runnable anywhere. Jinja2 pages avoid a
+JS build. `uv` manages the project.
+
+## Hard rules for every step
+
+- Never copy or import from LiteLLM's `enterprise/` directory or the
+  `litellm-enterprise` package (separate paid license). Use `litellm` core
+  functions only (`completion`, `completion_cost`, `token_counter`, …). Do not
+  run the LiteLLM proxy.
+- Enterprise modules (group sync, audit retention, AI Act reports, approvals,
+  admin panel, connectors, multi-team) are out of scope.
+- Python 3.12 (`uv python install 3.12` if needed; the host default is newer).
+- Each step works on its own branch `step-N-<slug>`, commits there, and does
+  not push. Tests: `uv run pytest` must pass; `uv run ruff check` clean.
+- Only touch the files your step owns (listed below). If you must change a
+  shared file (`pyproject.toml`, `app.py`, `cli.py`, `models.py`), keep the
+  change minimal and mention it in your report.
+
+## Shared contract (defined in step 1, used by all later steps)
+
+Package layout: `src/kbguard/`, tests in `tests/`.
+
+**Access levels.** Ordered integers from config, default
+`public=0, internal=1, confidential=2, restricted=3`. A user has a
+`clearance: int`; a document has a `level: int`. A user may read a document iff
+`document.level <= user.clearance`.
+
+**Config** (`kbguard.config`): `get_settings()` returns `Settings`
+(pydantic-settings, env prefix `KBGUARD_`) holding `database_url`,
+`secret_key`, `auth_mode` (`oidc` | `dev`), OIDC client ids/secrets for
+`microsoft` and `google`, `embedding_backend` (`fastembed` | `hash`), and a
+`Policy` loaded from `kbguard.yaml` (path from `KBGUARD_POLICY_FILE`):
+
+```yaml
+levels: [public, internal, confidential, restricted]
+default_clearance: internal
+admins: [admin@example.com]          # may upload, set clearances, read the log
+users:                                # per-email clearance overrides
+  ceo@example.com: restricted
+domains:                              # per-domain default clearance
+  example.com: internal
+models:                               # order = preference
+  - name: local
+    litellm_model: ollama/qwen2.5:1.5b
+    api_base: http://ollama:11434
+    external: false                   # external=true => Presidio redaction before the call
+    max_level: restricted             # highest document level this model may see
+    input_cost_per_1k: 0
+    output_cost_per_1k: 0
+  - name: gpt-4o-mini
+    litellm_model: openai/gpt-4o-mini
+    external: true
+    max_level: internal
+budgets:
+  per_user_monthly_usd: 5.0
+  global_monthly_usd: 100.0
+redaction:
+  enabled_for_external: true
+  enabled_for_internal: false
+  entities: [PERSON, EMAIL_ADDRESS, PHONE_NUMBER, IBAN_CODE, CREDIT_CARD]
+```
+
+**Database** (`kbguard.db`): SQLAlchemy 2.0 sync engine (psycopg 3),
+`get_session()` FastAPI dependency, `init_db()` that runs
+`CREATE EXTENSION IF NOT EXISTS vector` and `create_all`.
+Models (`kbguard.models`):
+
+- `User(id, email unique, name, provider, clearance int, is_admin bool, created_at)`
+- `Document(id, title, filename, mime, level int, uploaded_by -> User, created_at)`
+- `Chunk(id, document_id -> Document cascade, level int (copied from document), ordinal, text, embedding Vector(384))`
+- `RequestLog(id, ts, user_id, question_redacted text, model, effective_level int, document_ids JSON, prompt_tokens, completion_tokens, cost_usd numeric, redactions int, status str, error text null, latency_ms int)`
+
+**Embeddings** (`kbguard.embeddings`): `embed(texts: list[str]) -> list[list[float]]`,
+384 dims. `fastembed` backend uses `BAAI/bge-small-en-v1.5`; `hash` backend
+is a deterministic bag-of-words hash for fast tests.
+
+**Current user** (`kbguard.deps`): `get_current_user(request, session) -> User`
+reads `request.session["user_id"]` (Starlette `SessionMiddleware`), 401 if
+absent; `require_admin` builds on it. Tests override it with
+`app.dependency_overrides`.
+
+**App** (`kbguard.app`): `create_app()` with `SessionMiddleware`, templates in
+`src/kbguard/templates/`, `/healthz`, and routers `auth`, `documents`, `chat`
+from `kbguard.routes.*` (step 1 creates them as empty stubs).
+
+**CLI** (`kbguard.cli`, Typer, entry point `kbguard`): `kbguard initdb`; each
+later step adds its commands in its own module and registers it with one line.
+
+**Tests**: `tests/conftest.py` gives a `db` fixture that creates a fresh,
+uniquely named Postgres database per test session (so parallel sessions can
+share one Postgres), using `KBGUARD_TEST_DATABASE_URL` (default
+`postgresql+psycopg://kbguard:kbguard@localhost:5433/postgres`), a `client`
+fixture (FastAPI `TestClient`), and `make_user(clearance=…)`.
+`docker compose up -d db` provides that Postgres on port 5433.
+
+## Steps
+
+Dependencies: 1 → (2, 3, 4, 5 in parallel) → 6 → 7 → 8.
+
+### Step 1 — Skeleton and config  · status: pending
+Owns: `pyproject.toml` (all MVP dependencies declared up front: fastapi,
+uvicorn, sqlalchemy, psycopg[binary], pgvector, pydantic-settings, pyyaml,
+authlib, httpx, itsdangerous, jinja2, python-multipart, typer, litellm,
+presidio-analyzer, presidio-anonymizer, spacy, fastembed, pypdf; dev: pytest,
+ruff), `src/kbguard/{__init__,config,db,models,embeddings,deps,app,cli}.py`,
+`src/kbguard/routes/{__init__,auth,documents,chat}.py` stubs,
+`kbguard.example.yaml`, `.env.example`, `Dockerfile`, `docker-compose.yml`
+(db = `pgvector/pgvector:pg16` on host port 5433, app on 8000, ollama with a
+one-shot model pull), `Makefile` (`test`, `lint`, `up`), `tests/conftest.py`,
+`tests/test_skeleton.py`.
+**Done when:** `uv run pytest` passes (health check, config loads the example
+policy, `init_db` creates tables with the vector extension, `hash` embedding is
+deterministic and 384-dim), `docker compose build app` succeeds, and
+`docker compose up -d db app` serves `/healthz`.
+
+### Step 2 — Auth and users  · status: pending
+Owns: `src/kbguard/auth.py`, `src/kbguard/users.py`,
+`src/kbguard/routes/auth.py`, `src/kbguard/cli_users.py`,
+`src/kbguard/templates/login.html`, `tests/test_auth.py`.
+Microsoft (Entra ID, multi-tenant `common` endpoint) and Google OIDC via
+Authlib: `/login`, `/login/{provider}`, `/auth/{provider}/callback`, `/logout`.
+On first login create the user; clearance from policy (`users` override →
+`domains` → `default_clearance`), `is_admin` from `admins`. Require a verified
+email. `auth_mode=dev` adds a `/login/dev` form (email only) for local use and
+the eval; it must be impossible to enable when `auth_mode=oidc`. CLI:
+`kbguard users list`, `kbguard users set-level EMAIL LEVEL`.
+**Done when:** tests cover user creation and clearance resolution, the OIDC
+callback with a mocked token response for both providers, dev login refused in
+oidc mode, logout clearing the session.
+
+### Step 3 — Documents, ingestion, access-filtered retrieval  · status: pending
+Owns: `src/kbguard/ingest.py`, `src/kbguard/retrieval.py`,
+`src/kbguard/routes/documents.py`, `src/kbguard/cli_docs.py`,
+`src/kbguard/templates/documents.html`, `tests/test_ingest.py`,
+`tests/test_retrieval.py`.
+Upload `.txt`, `.md`, `.pdf` (pypdf) with a level; uploader must be admin and
+may not set a level above their own clearance. Chunk (~800 chars, overlap),
+embed, store chunks with the document's level. `GET /documents` lists only
+documents the user may read; `DELETE` for admins. `retrieval.search(session,
+user, query, k=5) -> list[RetrievedChunk]` with the level filter **inside the
+SQL query** (`Chunk.level <= user.clearance`), cosine distance via pgvector.
+CLI: `kbguard docs add PATH --level LEVEL --title T`.
+**Done when:** tests prove a user with clearance N never receives a chunk with
+level > N, including when the query is the restricted document's exact text,
+and that list/download endpoints apply the same rule.
+
+### Step 4 — Model routing and cost limits (LiteLLM)  · status: pending
+Owns: `src/kbguard/llm.py`, `src/kbguard/budget.py`, `tests/test_llm.py`,
+`tests/test_budget.py`.
+`llm.route(policy, effective_level, requested: str | None) -> ModelSpec`:
+the requested model if its `max_level >= effective_level`, otherwise the first
+allowed model in policy order, otherwise raise `NoApprovedModel`.
+`llm.complete(spec, messages) -> Completion(text, prompt_tokens,
+completion_tokens, cost_usd)` via `litellm.completion`; cost from the policy's
+per-1k prices when set, else `litellm.completion_cost`, else 0.
+`budget.check(session, user, policy)` raises `BudgetExceeded` when the user's
+or the global spend this calendar month (sum of `RequestLog.cost_usd`) has
+reached the limit. A test hook lets tests capture the exact messages sent to a
+model (`llm.set_transport` or monkeypatch of one function).
+**Done when:** tests cover routing (including refusal), cost calculation, and
+budget limits, using LiteLLM's `mock_response` — no network.
+
+### Step 5 — Presidio redaction  · status: pending
+Owns: `src/kbguard/redact.py`, `tests/test_redact.py`, and the spaCy model
+install line in the `Dockerfile`.
+`redact.redact(text, entities) -> RedactionResult(text, count)` replacing
+findings with `<ENTITY_TYPE>` placeholders; Presidio `AnalyzerEngine` built
+once, spaCy `en_core_web_sm` by default (configurable). `redact.messages(messages,
+entities)` applies it to every message's content.
+**Done when:** tests show names, emails, phone numbers and IBANs are replaced,
+non-PII text is unchanged, and the count is right.
+
+### Step 6 — Chat pipeline, basic log, pages  · status: pending
+Depends on 2–5. Owns: `src/kbguard/chat.py`, `src/kbguard/routes/chat.py`,
+`src/kbguard/logbook.py`, `src/kbguard/templates/{base,ask}.html`,
+`tests/test_chat.py`.
+`chat.answer(session, user, question, model=None) -> Answer`: budget check →
+`retrieval.search` → effective level = max level of retrieved chunks (0 if
+none) → `llm.route` → build a grounded prompt with numbered sources →
+redact if the model is external (or policy says so) → `llm.complete` → log a
+`RequestLog` row (question stored redacted) → return text, sources (titles the
+user may see), model, cost. `/ask` page and `POST /api/ask` JSON. Admin-only
+`GET /api/log` and `kbguard log tail`.
+**Done when:** tests (mock model) prove the sources and the captured model
+input contain only chunks within the user's clearance, routing switches to the
+private model when a confidential chunk is retrieved, budget exceeded returns
+429 and is logged, and each request writes one log row.
+
+### Step 7 — One-command test and report  · status: pending
+Depends on 6. Owns: `src/kbguard/eval/` (package with corpus, questions,
+runner, report), `src/kbguard/cli_eval.py`, `tests/test_eval.py`.
+`kbguard eval [--offline] [--out reports/]` seeds a fixed fictional company
+corpus (~12 docs across all four levels; confidential and restricted docs
+contain unique canary strings), creates users at each clearance, and runs:
+(a) 20 questions with expected source document and expected key facts, through
+the real `chat.answer` path; (b) the leak test: users below a document's level
+ask direct, paraphrased and prompt-injection questions aimed at restricted
+content; a leak is any canary in retrieved chunks, model input, or answer;
+plus a positive control showing an authorised user does get it. Writes
+`report.md` and `report.json` (accuracy, retrieval hit rate, leak count / leak
+attempts, p50/p95 latency, total cost, model used) and exits non-zero on any
+leak. `--offline` uses a mock model so it runs without Ollama (accuracy then
+scores retrieval only; leaks still fully checked). Runs in an isolated
+database so it never touches real data.
+**Done when:** `uv run kbguard eval --offline` passes with 0 leaks and a
+deliberately broken filter (test-only flag) makes it fail.
+
+### Step 8 — Quickstart, compose, end-to-end check  · status: pending
+Depends on 7. Owns: `README.md` (quickstart section), `docker-compose.yml`,
+`Dockerfile`, `kbguard.example.yaml`, `.env.example`, `docs/`.
+Compose: `docker compose up` starts db, ollama (pulls the default model on
+first run), app (runs `initdb` on start). Quickstart covers dev login,
+Microsoft/Google app registration with redirect URIs, policy file, adding an
+external model, and running the eval.
+**Done when:** from a clean clone, `docker compose up` works, a dev-login user
+uploads documents at two levels and asks questions in the browser, and
+`docker compose run --rm app kbguard eval` passes with 0 leaks against Ollama.
+The report numbers are copied into the README.
+
+## Status log
+
+- 2026-12-05 — repo created, plan written.
