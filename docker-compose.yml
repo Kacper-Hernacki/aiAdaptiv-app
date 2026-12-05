@@ -55,6 +55,8 @@ services:
       #   volumes: ["./aiadaptiv.yaml:/app/aiadaptiv.yaml:ro"]
       #   AIADAPTIV_POLICY_FILE: /app/aiadaptiv.yaml
       AIADAPTIV_POLICY_FILE: ${AIADAPTIV_POLICY_FILE_IN_CONTAINER:-/app/aiadaptiv.example.yaml}
+      # Base URL users reach (the web UI); OIDC callbacks are built from it.
+      AIADAPTIV_PUBLIC_URL: ${AIADAPTIV_PUBLIC_URL:-http://localhost:3000}
     volumes:
       - models:/app/cache
       # `aiadaptiv eval` writes report.md / report.json here (visible on the host).
@@ -83,6 +85,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Web UI (Next.js) on http://localhost:3000. It proxies /api, /login, /auth,
+  # /logout and /healthz to the app, so the browser sees one origin.
+  web:
+    build:
+      context: ./web
+      args:
+        API_URL: http://app:8000
+    ports:
+      - "3000:3000"
+    environment:
+      API_URL: http://app:8000
+    depends_on:
+      - app
 
 volumes:
   pgdata:

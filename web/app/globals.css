@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f7f8;
+  --surface: #ffffff;
+  --foreground: #18181b;
+  --muted: #5f5f6b;
+  --border: #e2e2e7;
+  --accent: #3b4fd8;
+  --accent-foreground: #ffffff;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0f0f12;
+    --surface: #18181c;
+    --foreground: #ececf1;
+    --muted: #a0a0ab;
+    --border: #2c2c33;
+    --accent: #8b9bff;
+    --accent-foreground: #0f0f12;
+    --danger: #fda29b;
+    --danger-soft: #2b1513;
+    --success: #75e0a7;
+    --success-soft: #0f2419;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply bg-accent text-accent-foreground hover:opacity-90;
+  }
+  .btn-secondary {
+    @apply border border-border bg-surface text-foreground hover:bg-background;
+  }
+  .btn-danger {
+    @apply border border-danger bg-surface text-danger hover:bg-danger-soft;
+  }
+  .field {
+    @apply block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium;
+  }
+  .card {
+    @apply rounded-lg border border-border bg-surface p-4 sm:p-6;
+  }
+}
