@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · kbguard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 4rem auto; padding: 0 1rem; color: #1a1a1a; }
+    h1 { font-size: 1.4rem; }
+    .error { background: #fde8e8; border: 1px solid #f5b5b5; padding: .6rem .8rem; border-radius: 6px; }
+    .provider { display: block; text-align: center; padding: .7rem; margin: .6rem 0; border: 1px solid #ccc; border-radius: 6px; text-decoration: none; color: inherit; }
+    .provider:hover { background: #f4f4f4; }
+    form { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #ddd; }
+    label { display: block; margin: .5rem 0 .2rem; }
+    input { width: 100%; box-sizing: border-box; padding: .5rem; }
+    button { margin-top: .8rem; padding: .5rem 1rem; }
+    .note { color: #8a5a00; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Sign in to kbguard</h1>
+
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  {% for p in providers %}
+    <a class="provider" href="/login/{{ p.name }}">Sign in with {{ p.label }}</a>
+  {% endfor %}
+
+  {% if not providers and not dev_mode %}
+    <p>No sign-in provider is configured. Set the Microsoft or Google client id and
+      secret (<code>KBGUARD_MICROSOFT_CLIENT_ID</code>, <code>KBGUARD_GOOGLE_CLIENT_ID</code>, …).</p>
+  {% endif %}
+
+  {% if dev_mode %}
+    <form method="post" action="/login/dev">
+      <p class="note">Development login: anyone can sign in as any email.
+        Never use <code>KBGUARD_AUTH_MODE=dev</code> on a shared server.</p>
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required autocomplete="email">
+      <label for="name">Name (optional)</label>
+      <input id="name" name="name" type="text" autocomplete="name">
+      <button type="submit">Sign in</button>
+    </form>
+  {% endif %}
+</body>
+</html>
