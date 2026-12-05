@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>aiAdaptiv – connect to your team server</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Connect to your team server</h1>
+      <p class="lead">
+        aiAdaptiv runs on your company's server. Enter the address your
+        administrator gave you, for example <code>https://ai.company.com</code>.
+      </p>
+      <form id="setup-form" novalidate>
+        <label for="server-url">Server address</label>
+        <input
+          id="server-url"
+          name="server-url"
+          type="text"
+          inputmode="url"
+          autocomplete="url"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="https://ai.company.com"
+          aria-describedby="status"
+          required
+        />
+        <button id="connect" type="submit">Connect</button>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="hint">
+        Sign-in, access levels and usage limits are managed by the server. This
+        app stores only the server address.
+      </p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
