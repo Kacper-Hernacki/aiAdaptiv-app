@@ -1,0 +1,77 @@
+# Sign-in: Microsoft and Google
+
+kbguard has two login modes, set by `KBGUARD_AUTH_MODE` in `.env`:
+
+- `dev` (default): a form that asks only for an email address. Use it only on
+  your own machine and for the eval. Anyone who can reach the page can sign in
+  as anyone.
+- `oidc`: sign-in only through Microsoft and/or Google. The login page shows a
+  button for each provider that has a client id and secret configured.
+
+Your clearance comes from the policy file (see [policy.md](policy.md)), not
+from the identity provider. Every sign-in checks the email against `users:`,
+then `domains:`, then `default_clearance`. Admin rights follow `admins:` on
+every login.
+
+## Redirect URIs
+
+The callback URL is `<your base URL>/auth/<provider>/callback`:
+
+| Provider | Local | Production |
+|---|---|---|
+| Microsoft | `http://localhost:8000/auth/microsoft/callback` | `https://kb.example.com/auth/microsoft/callback` |
+| Google | `http://localhost:8000/auth/google/callback` | `https://kb.example.com/auth/google/callback` |
+
+kbguard builds the callback URL from the incoming request. Behind a TLS proxy,
+make sure the app sees `https`: uvicorn trusts `X-Forwarded-Proto` only from
+the addresses in `FORWARDED_ALLOW_IPS`, so set that variable (for example to
+your proxy's address) in `.env`. Also set `KBGUARD_COOKIE_SECURE=true`.
+
+## Microsoft Entra ID
+
+1. In the Azure portal, open **Microsoft Entra ID → App registrations → New
+   registration**.
+2. **Supported account types:** pick "Accounts in this organizational directory
+   only" for a single company.
+3. **Redirect URI:** platform **Web**, value from the table above.
+4. After creating it, copy the **Application (client) ID** and the **Directory
+   (tenant) ID**.
+5. **Certificates & secrets → New client secret**, and copy the value.
+6. Recommended: **Token configuration → Add optional claim → ID → `xms_edov`**.
+   kbguard refuses sign-ins where Microsoft says the email domain isn't verified.
+
+In `.env`:
+
+```bash
+KBGUARD_AUTH_MODE=oidc
+KBGUARD_MICROSOFT_CLIENT_ID=<application id>
+KBGUARD_MICROSOFT_CLIENT_SECRET=<secret value>
+KBGUARD_MICROSOFT_TENANT=<directory (tenant) id>
+```
+
+**Set the tenant id in production.** The default, `common`, lets accounts from
+any Microsoft tenant sign in. Entra ID doesn't guarantee that the `email` claim
+is verified, so another tenant could present one of your users' addresses and
+get their clearance.
+
+## Google
+
+1. In Google Cloud Console, open **APIs & Services → OAuth consent screen**.
+   Configure it as **Internal** for a Google Workspace organization, or as
+   External with test users.
+2. **Credentials → Create credentials → OAuth client ID**, type **Web
+   application**.
+3. **Authorized redirect URIs:** the value from the table above.
+4. Copy the client id and secret.
+
+In `.env`:
+
+```bash
+KBGUARD_AUTH_MODE=oidc
+KBGUARD_GOOGLE_CLIENT_ID=<client id>
+KBGUARD_GOOGLE_CLIENT_SECRET=<client secret>
+```
+
+kbguard refuses Google sign-ins whose email isn't verified.
+
+After editing `.env`, restart the app with `docker compose up -d app`.

@@ -5,6 +5,7 @@ levels: [public, internal, confidential, restricted]
 default_clearance: internal
 admins: [admin@example.com]          # may upload, set clearances, read the log
 users:                                # per-email clearance overrides
+  admin@example.com: restricted       # admins can only upload at or below their own clearance
   ceo@example.com: restricted
 domains:                              # per-domain default clearance
   example.com: internal

@@ -57,6 +57,8 @@ services:
       KBGUARD_POLICY_FILE: ${KBGUARD_POLICY_FILE_IN_CONTAINER:-/app/kbguard.example.yaml}
     volumes:
       - models:/app/cache
+      # `kbguard eval` writes report.md / report.json here (visible on the host).
+      - ./reports:/app/reports
     depends_on:
       db:
         condition: service_healthy
