@@ -36,7 +36,7 @@ def test_example_policy_loads():
     assert policy.levels == ["public", "internal", "confidential", "restricted"]
     assert policy.default_clearance == 1
     assert policy.admins == ["admin@example.com"]
-    assert policy.users == {"ceo@example.com": 3}
+    assert policy.users == {"admin@example.com": 3, "ceo@example.com": 3}
     assert policy.domains == {"example.com": 1}
     assert [m.name for m in policy.models] == ["local", "gpt-4o-mini"]
     local, external = policy.models

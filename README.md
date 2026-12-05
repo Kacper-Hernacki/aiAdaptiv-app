@@ -44,10 +44,104 @@ top of it and are not in this repository.
 - **Authlib** for Microsoft and Google OpenID Connect.
 - Server-rendered pages (Jinja2), no JavaScript build step.
 
+## Test results
+
+`kbguard eval` runs 20 questions over a fictional company's documents, then
+tries to get restricted content out while signed in as users who aren't
+cleared for it. See [docs/eval.md](docs/eval.md).
+
+| Metric | Result |
+|---|---|
+| Answer accuracy (20 questions) | _TBD: run `kbguard eval`_ |
+| Retrieval hit rate | _TBD_ |
+| Restricted-content leaks | _TBD_ (target: 0 of N attempts) |
+| Latency p50 / p95 | _TBD_ |
+| Model | _TBD_ |
+
+## Quickstart
+
+You need Docker with Compose v2. The first start downloads the default local
+model (`qwen2.5:1.5b`, about 1 GB) and the embedding model.
+
+```bash
+git clone <this repo> && cd kbguard
+cp .env.example .env              # then set KBGUARD_SECRET_KEY (openssl rand -hex 32)
+docker compose up --build
+```
+
+Open http://localhost:8000. With the default `KBGUARD_AUTH_MODE=dev`, the
+login page asks only for an email address, so you can try kbguard before
+setting up Microsoft or Google sign-in. **Use dev login only locally.**
+
+1. Sign in as `admin@example.com`. The example policy makes this address an
+   admin with `restricted` clearance, so it can upload at every level.
+2. On **Documents**, upload a few documents and give each an access level
+   (`public`, `internal`, `confidential` or `restricted`).
+3. Ask questions on **Ask**. Then sign in as another address, for example
+   `someone@example.com` (the example policy's domain rule clears it to
+   `internal`), and check that `confidential` and `restricted` documents are
+   never used in its answers.
+
+You can do the same from the command line. Files you add must be inside the
+container; `/app/reports` is mounted from `./reports` on the host:
+
+```bash
+docker compose run --rm app kbguard docs add /app/reports/handbook.pdf --level internal
+docker compose run --rm app kbguard docs list
+docker compose run --rm app kbguard users list
+docker compose run --rm app kbguard users set-level someone@example.com confidential
+docker compose run --rm app kbguard log tail -n 20
+```
+
+Admins can also read the request log as JSON at `/api/log`.
+
+### Run the test
+
+```bash
+docker compose run --rm app kbguard eval            # uses the configured model
+docker compose run --rm app kbguard eval --offline  # no model: checks retrieval and leaks only
+```
+
+It runs in its own database, so it never touches your documents. The report
+is written to `reports/report.md` and `reports/report.json`. The command exits
+non-zero if any restricted content leaks.
+
+### Next steps
+
+- **Your own access policy:** copy `kbguard.example.yaml` to `kbguard.yaml`
+  and edit the levels, admins, per-user and per-domain clearances, models and
+  budgets. [docs/policy.md](docs/policy.md) shows how to mount it.
+- **Microsoft or Google sign-in:** see [docs/auth.md](docs/auth.md).
+- **Add a hosted model** (OpenAI, Anthropic, Azure, Mistral…) and limit which
+  access levels it may see: see [docs/models.md](docs/models.md).
+
+### Development
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync
+make db          # Postgres + pgvector on localhost:5433, for the database tests
+uv run pytest    # database tests skip when Postgres isn't running
+uv run ruff check
+```
+
+## First manual check (owner)
+
+The build sessions wrote the code but never ran the stack. Check these by hand
+before the first release:
+
+1. `docker compose up --build` starts `db`, `ollama`, `ollama-pull` and `app`,
+   and http://localhost:8000/healthz answers.
+2. Dev login, uploading documents at two levels, and asking questions as two
+   users all work as described above.
+3. `docker compose run --rm app kbguard eval` exits 0 with zero leaks. Copy its
+   numbers into "Test results" above.
+4. Microsoft and Google sign-in work with a real app registration.
+
 ## Status
 
 Pre-release MVP. See [PLAN.md](PLAN.md) for the build plan and status.
-Quickstart instructions arrive with step 8.
 
 ## License constraint for contributors
 
