@@ -53,7 +53,7 @@
   {% if user.is_admin %}
   <form class="upload" method="post" action="/documents" enctype="multipart/form-data">
     <label for="file">File</label>
-    <input id="file" name="file" type="file" accept=".txt,.md,.pdf" required>
+    <input id="file" name="file" type="file" accept=".txt,.md,.pdf,.docx,.xlsx" required>
     <label for="title">Title</label>
     <input id="title" name="title" type="text" maxlength="300" placeholder="Defaults to the file name">
     <label for="level">Level</label>
@@ -61,7 +61,7 @@
       {% for name in upload_levels %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
     </select>
     <button type="submit">Upload</button>
-    <span></span><span class="muted">.txt, .md or .pdf, up to {{ max_upload_mb }} MB.</span>
+    <span></span><span class="muted">.txt, .md, .pdf, Word (.docx) or Excel (.xlsx), up to {{ max_upload_mb }} MB.</span>
   </form>
   {% endif %}
 

@@ -94,6 +94,10 @@ class Policy(BaseModel):
     admins: list[str] = Field(default_factory=list)
     users: dict[str, int] = Field(default_factory=dict)  # email -> clearance
     domains: dict[str, int] = Field(default_factory=dict)  # domain -> clearance
+    # `aiadaptiv sync`: folder (relative to the synced root, "" = the root
+    # itself) -> level. The longest matching folder wins; a file no rule
+    # covers gets the highest level, so a forgotten folder is never exposed.
+    folders: dict[str, int] = Field(default_factory=dict)
     models: list[ModelConfig] = Field(
         default_factory=lambda: [ModelConfig(**m) for m in _default_models()]
     )
@@ -124,6 +128,9 @@ class Policy(BaseModel):
         data["domains"] = {
             str(k).strip().lower(): conv(v, f"domains.{k}")
             for k, v in (data.get("domains") or {}).items()
+        }
+        data["folders"] = {
+            _folder_key(k): conv(v, f"folders.{k}") for k, v in (data.get("folders") or {}).items()
         }
         if data.get("models") is not None:
             models = []
@@ -164,6 +171,19 @@ class Policy(BaseModel):
     def model(self, name: str) -> ModelConfig | None:
         return next((m for m in self.models if m.name == name), None)
 
+    def folder_level(self, relative_path: str) -> int:
+        """Level of a synced file from its path relative to the synced root.
+
+        Matches whole folder names, case-insensitively; the longest matching
+        folder in `folders` wins. No match: the highest level (fail closed).
+        """
+        parts = _folder_key(relative_path).split("/")[:-1]  # drop the file name
+        for depth in range(len(parts), -1, -1):
+            key = "/".join(parts[:depth])
+            if key in self.folders:
+                return self.folders[key]
+        return self.max_level
+
 
 def _level_to_int(levels: list[str], value: Any, where: str) -> int:
     if isinstance(value, bool):
@@ -179,6 +199,13 @@ def _level_to_int(levels: list[str], value: Any, where: str) -> int:
         if name.isdigit():
             return _level_to_int(levels, int(name), where)
     raise PolicyError(f"{where}: unknown level {value!r}; known: {levels}")
+
+
+def _folder_key(path: Any) -> str:
+    """Normalise a folder or file path for matching: "/", lower case, no ends."""
+    text = str(path).replace("\\", "/").strip().strip("/").lower()
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    return "/".join(parts)
 
 
 def load_policy(path: str | Path) -> Policy:
