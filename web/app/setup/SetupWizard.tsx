@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { Alert } from "@/components/Alert";
+import { useCopy } from "@/components/LocaleProvider";
 import { DomainsForm, ModelsForm, SignInForm } from "@/components/SettingsForms";
 import { ApiError, errorMessage } from "@/lib/api";
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
 import {
   type AdminSettings,
   type WizardStep,
@@ -20,6 +21,7 @@ import {
 const RETURN_TO = "/setup";
 
 export function SetupWizard({ initialStep }: { initialStep: WizardStep }) {
+  const t = useCopy();
   const [step, setStep] = useState<WizardStep>(initialStep);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -36,12 +38,12 @@ export function SetupWizard({ initialStep }: { initialStep: WizardStep }) {
         if (!cancelled) setSettings(loaded);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setLoadError(errorMessage(error) || t.setup.loadFailed);
+        if (!cancelled) setLoadError(errorMessage(error, t) || t.setup.loadFailed);
       });
     return () => {
       cancelled = true;
     };
-  }, [needsSettings]);
+  }, [needsSettings, t]);
 
   const go = (target: WizardStep | null) => {
     if (target) setStep(target);
@@ -146,6 +148,7 @@ export function SetupWizard({ initialStep }: { initialStep: WizardStep }) {
 }
 
 function CodeStep({ onClaimed }: { onClaimed: (email: string) => void }) {
+  const t = useCopy();
   const id = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +165,7 @@ function CodeStep({ onClaimed }: { onClaimed: (email: string) => void }) {
       });
       onClaimed(claimed.admin_email);
     } catch (err) {
-      setError(claimError(err));
+      setError(claimError(err, t));
     } finally {
       setPending(false);
     }
@@ -217,12 +220,12 @@ function CodeStep({ onClaimed }: { onClaimed: (email: string) => void }) {
   );
 }
 
-function claimError(error: unknown): string {
+function claimError(error: unknown, t: Copy): string {
   if (error instanceof ApiError) {
     if (error.status === 403) return t.setup.wrongCode;
     if (error.status === 410) return t.setup.alreadyDone;
     if (error.status === 429) return t.setup.tooMany;
     if (error.status === 503) return t.setup.noCode;
   }
-  return errorMessage(error);
+  return errorMessage(error, t);
 }

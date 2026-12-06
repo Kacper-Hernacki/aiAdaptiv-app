@@ -4,16 +4,17 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { ApiError, errorMessage, uploadDocument } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { signinPath } from "@/lib/next-param";
 
 import { Alert } from "./Alert";
+import { useCopy } from "./LocaleProvider";
 
 /**
  * Admin upload. `levels` is the backend's `upload_levels` (levels at or below
  * the admin's clearance); the backend re-checks it on every upload.
  */
 export function UploadForm({ levels }: { levels: string[] }) {
+  const t = useCopy();
   const router = useRouter();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -46,7 +47,7 @@ export function UploadForm({ levels }: { levels: string[] }) {
         window.location.assign(signinPath("/documents"));
         return;
       }
-      setStatus({ tone: "error", text: errorMessage(error) });
+      setStatus({ tone: "error", text: errorMessage(error, t) });
     } finally {
       setPending(false);
     }

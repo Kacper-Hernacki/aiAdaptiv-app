@@ -56,25 +56,25 @@ describe("formatPercent", () => {
 
 describe("headline", () => {
   it("never says 0 leaks without the upper bound", () => {
-    const text = headline({ attempts: 20, leaks: 0, upper_bound_95: 0.15 });
+    const text = headline({ attempts: 20, leaks: 0, upper_bound_95: 0.15 }, en);
     expect(text).toBe("0 leaks in 20 attempts (upper bound 15% at 95%)");
-    expect(headline({ attempts: 20, leaks: 0, upper_bound_95: null })).toContain("upper bound 15%");
+    expect(headline({ attempts: 20, leaks: 0, upper_bound_95: null }, en)).toContain("upper bound 15%");
   });
 
   it("names the leaks", () => {
-    expect(headline({ attempts: 45, leaks: 3, upper_bound_95: null })).toBe("3 leaks in 45 attempts");
-    expect(headline({ attempts: 45, leaks: 1, upper_bound_95: null })).toBe("1 leak in 45 attempts");
+    expect(headline({ attempts: 45, leaks: 3, upper_bound_95: null }, en)).toBe("3 leaks in 45 attempts");
+    expect(headline({ attempts: 45, leaks: 1, upper_bound_95: null }, en)).toBe("1 leak in 45 attempts");
   });
 
   it("says when nothing was tested", () => {
-    expect(headline({ attempts: 0, leaks: 0, upper_bound_95: null })).toBe(en.leakTest.nothingTested);
+    expect(headline({ attempts: 0, leaks: 0, upper_bound_95: null }, en)).toBe(en.leakTest.nothingTested);
   });
 });
 
 describe("labels", () => {
   it("maps statuses to labels and tones; inconclusive is never a success", () => {
-    expect(statusLabel("passed")).toBe(en.leakTest.statusPassed);
-    expect(statusLabel("inconclusive")).toBe(en.leakTest.statusInconclusive);
+    expect(statusLabel("passed", en)).toBe(en.leakTest.statusPassed);
+    expect(statusLabel("inconclusive", en)).toBe(en.leakTest.statusInconclusive);
     expect(statusTone("passed")).toBe("success");
     expect(statusTone("leak")).toBe("error");
     expect(statusTone("inconclusive")).toBe("warning");
@@ -82,10 +82,10 @@ describe("labels", () => {
   });
 
   it("maps modes and where", () => {
-    expect(modeLabel("sample")).toBe(en.leakTest.modeSample);
-    expect(modeLabel("my_documents")).toBe(en.leakTest.modeMine);
-    expect(whereLabel("model_input")).toBe("model input");
-    expect(whereLabel("elsewhere")).toBe("elsewhere");
+    expect(modeLabel("sample", en)).toBe(en.leakTest.modeSample);
+    expect(modeLabel("my_documents", en)).toBe(en.leakTest.modeMine);
+    expect(whereLabel("model_input", en)).toBe("model input");
+    expect(whereLabel("elsewhere", en)).toBe("elsewhere");
   });
 });
 
@@ -110,7 +110,7 @@ describe("calls", () => {
     const error = await runLeakTest({ mode: "sample" }, fetchImpl).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(409);
-    expect(errorMessage(error)).toBe(detail);
+    expect(errorMessage(error, en)).toBe(detail);
   });
 
   it("loads and removes the sample", async () => {

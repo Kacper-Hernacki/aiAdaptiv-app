@@ -2,13 +2,15 @@
 
 import { useState, type FormEvent } from "react";
 
-import { t } from "@/lib/copy";
+import { useCopy } from "./LocaleProvider";
+
 
 /**
  * POSTs to the backend /logout (which clears the session cookie), then goes to
  * /signin. Without JavaScript the form posts normally and the backend redirects.
  */
 export function SignOutButton() {
+  const t = useCopy();
   const [pending, setPending] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {

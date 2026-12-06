@@ -1,12 +1,21 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { t } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { partnerUrl } from "@/lib/partner";
 
-export const metadata: Metadata = { title: t.partner.title };
+export const generateMetadata = pageMetadata((t) => t.partner.title);
 
 /** "Become a design partner": static copy and one external link. No tracking. */
 export default function PartnerPage() {
+  return (
+    <Suspense fallback={null}>
+      <PartnerBody />
+    </Suspense>
+  );
+}
+
+async function PartnerBody() {
+  const t = await getCopy();
   const href = partnerUrl();
   return (
     <section aria-labelledby="partner-title" className="flex flex-col gap-6">

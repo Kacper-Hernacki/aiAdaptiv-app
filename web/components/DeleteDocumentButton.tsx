@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, deleteDocument, errorMessage } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { signinPath } from "@/lib/next-param";
+
+import { useCopy } from "./LocaleProvider";
 
 /** Two-step delete: "Delete" reveals an inline confirmation. */
 export function DeleteDocumentButton({
@@ -18,6 +19,7 @@ export function DeleteDocumentButton({
   /** Where to go after deleting; refreshes the current page when omitted. */
   redirectTo?: string;
 }) {
+  const t = useCopy();
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -41,7 +43,7 @@ export function DeleteDocumentButton({
         window.location.assign(signinPath(window.location.pathname));
         return;
       }
-      setError(errorMessage(err));
+      setError(errorMessage(err, t));
     } finally {
       setPending(false);
     }

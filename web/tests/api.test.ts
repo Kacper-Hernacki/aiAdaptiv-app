@@ -105,25 +105,25 @@ describe("readJson", () => {
 
 describe("errorMessage", () => {
   it("uses our wording for budget and no-model errors, with the log id", () => {
-    expect(errorMessage(new ApiError(429, "x", 12))).toBe(`${en.errors.budget} (Log #12)`);
-    expect(errorMessage(new ApiError(503, "x"))).toBe(en.errors.noModel);
+    expect(errorMessage(new ApiError(429, "x", 12), en)).toBe(`${en.errors.budget} (Log #12)`);
+    expect(errorMessage(new ApiError(503, "x"), en)).toBe(en.errors.noModel);
   });
 
   it("prefers the backend detail for client errors", () => {
-    expect(errorMessage(new ApiError(403, "cannot upload a document above your own clearance"))).toBe(
+    expect(errorMessage(new ApiError(403, "cannot upload a document above your own clearance"), en)).toBe(
       "cannot upload a document above your own clearance",
     );
-    expect(errorMessage(new ApiError(400, "unknown model: foo"))).toBe("unknown model: foo");
-    expect(errorMessage(new ApiError(413, null))).toBe(en.errors.tooLarge);
+    expect(errorMessage(new ApiError(400, "unknown model: foo"), en)).toBe("unknown model: foo");
+    expect(errorMessage(new ApiError(413, null), en)).toBe(en.errors.tooLarge);
   });
 
   it("never shows server internals", () => {
-    expect(errorMessage(new ApiError(500, "Traceback ..."))).toBe(en.errors.server);
+    expect(errorMessage(new ApiError(500, "Traceback ..."), en)).toBe(en.errors.server);
   });
 
   it("treats unknown errors as network failures", () => {
-    expect(errorMessage(new TypeError("Failed to fetch"))).toBe(en.errors.network);
-    expect(errorMessage(new ApiError(0, null))).toBe(en.errors.network);
+    expect(errorMessage(new TypeError("Failed to fetch"), en)).toBe(en.errors.network);
+    expect(errorMessage(new ApiError(0, null), en)).toBe(en.errors.network);
   });
 });
 
@@ -145,7 +145,7 @@ describe("browser calls", () => {
     expect(error.kind).toBe("no_model");
     expect(error.logId).toBe(3);
     expect(error.logStatus).toBe("no_model");
-    expect(errorMessage(error)).toBe(`${en.errors.noModel} (Log #3)`);
+    expect(errorMessage(error, en)).toBe(`${en.errors.noModel} (Log #3)`);
   });
 
   it("ask shows the backend detail for an unknown model (400)", async () => {
@@ -154,7 +154,7 @@ describe("browser calls", () => {
     );
     const error = (await ask({ question: "q", model: "foo" }, fetchImpl).catch((e: unknown) => e)) as ApiError;
     expect(error.kind).toBe("bad_request");
-    expect(errorMessage(error)).toBe("unknown model: foo");
+    expect(errorMessage(error, en)).toBe("unknown model: foo");
   });
 
   it("wraps a thrown fetch in a network ApiError", async () => {
@@ -185,7 +185,7 @@ describe("browser calls", () => {
       vi.fn(async () => json({ detail: "document not found" }, 404)),
     ).catch((e: unknown) => e)) as ApiError;
     expect(error.kind).toBe("not_found");
-    expect(errorMessage(error)).toBe("document not found");
+    expect(errorMessage(error, en)).toBe("document not found");
   });
 });
 
