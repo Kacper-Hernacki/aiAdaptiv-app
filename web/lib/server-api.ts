@@ -16,6 +16,7 @@ import {
   type ModelInfo,
 } from "./api";
 import { signinPath } from "./next-param";
+import type { AdminSettings, SetupStatus } from "./setup";
 
 /**
  * Server-side calls to the backend. The incoming request's cookie is forwarded
@@ -91,3 +92,16 @@ export const listDocuments = (next: string) => get<DocumentSummary[]>("/api/docu
 export const getDocument = (id: number, next: string) =>
   get<DocumentDetail>(`/api/documents/${encodeURIComponent(String(id))}`, next);
 export const getLog = (next: string, limit = 100) => get<LogEntry[]>(`/api/log?limit=${limit}`, next);
+
+/** GET /api/setup/status (public). 410 means setup is done. Null when unreachable. */
+export async function getSetupStatus(): Promise<SetupStatus | null> {
+  try {
+    const res = await backendFetch("/api/setup/status");
+    if (res.status === 410) return { needs_setup: false };
+    return await readJson<SetupStatus>(res);
+  } catch {
+    return null;
+  }
+}
+
+export const getAdminSettings = (next: string) => get<AdminSettings>("/api/admin/settings", next);

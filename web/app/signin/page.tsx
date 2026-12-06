@@ -6,7 +6,7 @@ import { Alert } from "@/components/Alert";
 import { DevSigninForm } from "@/components/DevSigninForm";
 import { t } from "@/lib/copy";
 import { providerLoginHref, safeNext } from "@/lib/next-param";
-import { getSigninState } from "@/lib/server-api";
+import { getSetupStatus, getSigninState } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: t.signin.title };
 
@@ -29,8 +29,18 @@ export default function SigninPage({ searchParams }: PageProps<"/signin">) {
 
 async function SigninOptions({ searchParams }: { searchParams: PageProps<"/signin">["searchParams"] }) {
   const next = safeNext((await searchParams).next);
-  const { me, providers: options } = await getSigninState();
+  const [{ me, providers: options }, setup] = await Promise.all([getSigninState(), getSetupStatus()]);
   if (me) redirect(next);
+
+  // A new installation: point at the wizard (the setup code makes the first admin).
+  const firstRun = setup?.needs_setup ? (
+    <Alert tone="info">
+      {t.signin.firstRun}{" "}
+      <a href="/setup" className="font-medium underline">
+        {t.signin.firstRunLink}
+      </a>
+    </Alert>
+  ) : null;
 
   // /api/auth/providers could not be read: hand over to the backend's own page.
   if (!options) {
@@ -50,6 +60,7 @@ async function SigninOptions({ searchParams }: { searchParams: PageProps<"/signi
 
   return (
     <div className="mt-6 flex flex-col gap-6">
+      {firstRun}
       {links.length ? (
         <ul className="flex flex-col gap-2">
           {links.map((p) => (

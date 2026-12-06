@@ -30,6 +30,7 @@ the provider's JWKS. This module adds the provider-specific claim rules:
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -38,6 +39,8 @@ from authlib.integrations.starlette_client import OAuth
 
 from aiadaptiv.config import Settings
 from aiadaptiv.users import normalize_email
+
+log = logging.getLogger(__name__)
 
 PROVIDERS: tuple[str, ...] = ("microsoft", "google")
 PROVIDER_LABELS = {"microsoft": "Microsoft", "google": "Google"}
@@ -73,6 +76,47 @@ def provider_credentials(settings: Settings, provider: str) -> tuple[str, str] |
     if client_id and client_secret:
         return client_id, client_secret
     return None
+
+
+def apply_stored_oidc(settings: Settings, stored: dict[str, Any], secret_key: str) -> Settings:
+    """`settings` with the OIDC clients saved in the app (step 14) on top.
+
+    `stored` is `{provider: {client_id, client_secret (Fernet token), tenant}}`
+    from `settings_store`. A stored provider replaces the environment's
+    client for that provider. One whose secret cannot be decrypted (the
+    secret key changed) is left out entirely, so it is not offered for
+    sign-in rather than tried with a wrong secret.
+    """
+    from aiadaptiv import secrets as secret_box
+
+    update: dict[str, Any] = {}
+    for provider in PROVIDERS:
+        entry = stored.get(provider)
+        if not isinstance(entry, dict) or not entry.get("client_id"):
+            continue
+        try:
+            secret = secret_box.decrypt(entry.get("client_secret", ""), secret_key)
+        except secret_box.SecretError:
+            log.warning("stored %s sign-in secret cannot be decrypted; provider disabled", provider)
+            update[f"{provider}_client_id"] = None
+            update[f"{provider}_client_secret"] = None
+            continue
+        update[f"{provider}_client_id"] = str(entry["client_id"])
+        update[f"{provider}_client_secret"] = secret
+        if provider == "microsoft" and entry.get("tenant"):
+            update["microsoft_tenant"] = str(entry["tenant"])
+    return settings.model_copy(update=update) if update else settings
+
+
+def oidc_fingerprint(settings: Settings) -> str:
+    """Changes whenever a configured OIDC client changes (to rebuild the registry)."""
+    import hashlib
+
+    parts = [settings.microsoft_tenant]
+    for provider in PROVIDERS:
+        creds = provider_credentials(settings, provider)
+        parts.append("|".join(creds) if creds else "-")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
 def configured_providers(settings: Settings) -> list[str]:

@@ -5,6 +5,7 @@ import { Alert } from "@/components/Alert";
 import { formatCost, formatDate } from "@/lib/api";
 import { t } from "@/lib/copy";
 import { getLog, requireMe } from "@/lib/server-api";
+import { withheldProvider } from "@/lib/setup";
 
 export const metadata: Metadata = { title: t.log.title };
 
@@ -67,6 +68,8 @@ async function LogLoader() {
         <tbody className="divide-y divide-border align-top">
           {entries.map((row) => {
             const ok = row.status === "ok";
+            // Not sent to an external model (step 14): say where it did not go.
+            const notSentTo = withheldProvider(row);
             return (
               <tr key={row.id}>
                 <td className="whitespace-nowrap px-3 py-2 text-muted">
@@ -77,7 +80,14 @@ async function LogLoader() {
                   <p className="line-clamp-3 break-words" title={row.question_redacted ?? undefined}>
                     {row.question_redacted ?? "–"}
                   </p>
-                  {row.error ? <p className="mt-1 text-xs text-danger">{row.error}</p> : null}
+                  {notSentTo ? (
+                    <p className="mt-1 text-xs text-muted">
+                      {t.log.withheldDocs}:{" "}
+                      {(row.withheld?.documents ?? []).map((d) => t.log.withheldDoc(d.id, String(d.level))).join(", ")}
+                    </p>
+                  ) : row.error ? (
+                    <p className="mt-1 text-xs text-danger">{row.error}</p>
+                  ) : null}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">{row.model ?? "–"}</td>
                 <td className="px-3 py-2 tabular-nums">{row.effective_level ?? "–"}</td>
@@ -92,7 +102,7 @@ async function LogLoader() {
                       ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
                     }`}
                   >
-                    {row.status}
+                    {notSentTo ? t.log.didNotGoTo(notSentTo) : row.status}
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted">

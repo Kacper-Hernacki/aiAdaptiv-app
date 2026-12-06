@@ -16,6 +16,11 @@ Clearance rule (who decides a user's level, and when):
 `is_admin` always follows `admins:` in the policy, on every login, so removing
 an email from `admins:` revokes admin rights at that user's next login.
 
+The `policy` passed in by the sign-in routes is the effective one
+(`settings_store.effective_policy`): the YAML file with the settings saved in
+the app on top. Its `admins` are the file's plus the ones stored in the app
+(the first admin from the setup claim); its `domains` may come from the app.
+
 Emails are compared lower-cased and stripped. One user per email: signing in
 with Google and with Microsoft under the same address is the same user.
 """

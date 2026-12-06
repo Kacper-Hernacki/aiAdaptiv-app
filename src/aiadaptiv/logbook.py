@@ -8,11 +8,17 @@ no document text is ever logged, only document ids.
   newest first, as JSON.
 - `aiadaptiv log tail [-n N]`: the latest N rows, oldest first (like `tail`).
 
+A `withheld` row (step 14: the question was not sent to an external model)
+keeps `{"provider", "model", "documents": [{"id", "level"}]}` as JSON in
+`error`; `row_json` returns it as `withheld` and puts a readable
+"did not go to <provider>" in `error`.
+
 The router is included by `aiadaptiv.routes.chat`, so `app.py` needs no change.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import typer
@@ -42,7 +48,36 @@ def latest(session: Session, limit: int = DEFAULT_LIMIT) -> list[tuple[RequestLo
     return [(entry, email) for entry, email in session.execute(statement).all()]
 
 
+def withheld_info(entry: RequestLog) -> dict[str, Any] | None:
+    """The provider and documents of a `withheld` row (None for other rows)."""
+    if entry.status != "withheld" or not entry.error:
+        return None
+    try:
+        data = json.loads(entry.error)
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    documents = [
+        {"id": int(d["id"]), "level": int(d["level"])}
+        for d in data.get("documents") or []
+        if isinstance(d, dict) and "id" in d and "level" in d
+    ]
+    return {
+        "provider": str(data.get("provider") or entry.model or "?"),
+        "model": data.get("model") or entry.model,
+        "documents": documents,
+    }
+
+
+def _error_text(entry: RequestLog, withheld: dict[str, Any] | None) -> str | None:
+    if withheld is None:
+        return entry.error
+    return f"did not go to {withheld['provider']}"
+
+
 def row_json(entry: RequestLog, email: str | None = None) -> dict[str, Any]:
+    withheld = withheld_info(entry)
     return {
         "id": entry.id,
         "ts": entry.ts.isoformat() if entry.ts else None,
@@ -57,7 +92,8 @@ def row_json(entry: RequestLog, email: str | None = None) -> dict[str, Any]:
         "cost_usd": float(entry.cost_usd or 0),
         "redactions": entry.redactions,
         "status": entry.status,
-        "error": entry.error,
+        "error": _error_text(entry, withheld),
+        "withheld": withheld,
         "latency_ms": entry.latency_ms,
     }
 
@@ -86,7 +122,11 @@ def format_row(entry: RequestLog, email: str | None) -> str:
         f"{entry.latency_ms}ms"
     )
     line += f"\n    q: {entry.question_redacted}"
-    if entry.error:
+    withheld = withheld_info(entry)
+    if withheld is not None:
+        docs = ", ".join(f"#{d['id']} (level {d['level']})" for d in withheld["documents"])
+        line += f"\n    did not go to {withheld['provider']}: {docs or '-'}"
+    elif entry.error:
         line += f"\n    error: {entry.error}"
     return line
 

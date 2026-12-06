@@ -113,6 +113,25 @@ class RequestLog(Base):
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal("0"))
     redactions: Mapped[int] = mapped_column(Integer, default=0)
-    status: Mapped[str] = mapped_column(String(32))  # e.g. ok | budget_exceeded | error
+    # ok | budget_exceeded | no_model | error | withheld (step 14: not sent to
+    # an external model; `error` then holds the provider and the documents).
+    status: Mapped[str] = mapped_column(String(32))
     error: Mapped[str | None] = mapped_column(Text)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AppSetting(Base):
+    """A setting changed in the app (first-run wizard, settings page; step 14).
+
+    One row per key; the primary key also makes the setup claim a single
+    insert that cannot succeed twice. Secrets in `value` are Fernet tokens
+    (`aiadaptiv.secrets`), never plaintext. See `aiadaptiv.settings_store`.
+    """
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now, server_default=func.now()
+    )

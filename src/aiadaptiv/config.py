@@ -19,7 +19,15 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger(__name__)
@@ -44,6 +52,10 @@ class ModelConfig(BaseModel):
     # Prices per 1k tokens. None means "ask litellm.completion_cost, else 0".
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
+    # Which stored API key to pass (a provider name, e.g. "openai"; step 14).
+    # The key itself lives encrypted in the database (`aiadaptiv.secrets`),
+    # never in the policy.
+    api_key_ref: str | None = None
 
 
 class Budgets(BaseModel):
@@ -209,6 +221,61 @@ def _folder_key(path: Any) -> str:
     return "/".join(parts)
 
 
+# Policy fields an admin may change in the app (stored as `AppSetting` rows
+# "policy.<field>"; see `aiadaptiv.settings_store`). Level names are not among
+# them: they are shown in the app, never edited there.
+OVERRIDABLE_FIELDS = ("admins", "domains", "budgets", "models")
+
+
+def layer_policy(base: Policy, overrides: dict[str, Any]) -> Policy:
+    """`base` (the YAML policy) with the database settings on top: DB wins.
+
+    - `domains`, `budgets`, `models`: a field set in the database replaces the
+      YAML field as a whole (so an admin can also remove a YAML domain).
+    - `admins`: the union of both. An admin listed in the YAML file stays one;
+      the file is the owner's, the app cannot demote them.
+    - When the database model list has an external model, redaction for
+      external models is forced on (the wizard's "redaction on" default).
+
+    The result is validated like the YAML file (unknown levels, duplicate
+    model names and an empty model list raise `PolicyError`), so a bad
+    database value fails closed instead of being ignored.
+    """
+    unknown = set(overrides) - set(OVERRIDABLE_FIELDS)
+    if unknown:
+        raise PolicyError(f"not overridable from the app: {sorted(unknown)}")
+    if not overrides:
+        return base
+    data = base.model_dump()
+    if "admins" in overrides:
+        extra = [str(a).strip().lower() for a in overrides["admins"] or []]
+        data["admins"] = sorted(set(base.admins) | set(extra))
+    for name in ("domains", "budgets", "models"):
+        if name in overrides:
+            data[name] = overrides[name]
+    if "models" in overrides and any(
+        isinstance(m, dict) and m.get("external", False) for m in overrides["models"] or []
+    ):
+        data["redaction"]["enabled_for_external"] = True
+    try:
+        return Policy.model_validate(data)
+    except ValidationError as exc:
+        raise PolicyError(f"invalid settings saved in the app: {exc}") from exc
+
+
+def is_loopback_origin(origin: str | None) -> bool:
+    """True for an http(s) origin on this machine (localhost, 127.x, ::1)."""
+    if not origin:
+        return False
+    host = (urlsplit(origin).hostname or "").lower()
+    return (
+        host == "localhost"
+        or host.endswith(".localhost")
+        or host == "::1"
+        or host.startswith("127.")
+    )
+
+
 def load_policy(path: str | Path) -> Policy:
     """Read and validate a policy YAML file."""
     path = Path(path)
@@ -260,6 +327,12 @@ class Settings(BaseSettings):
     microsoft_tenant: str = "common"  # multi-tenant Entra ID endpoint
     google_client_id: str | None = None
     google_client_secret: str | None = None
+
+    # First-run setup code (step 14). Unset: the app generates one at startup
+    # while setup is pending, stores only its hash and logs it once.
+    setup_token: str | None = None
+    # Run that startup check (tests switch it off).
+    setup_announce: bool = True
 
     embedding_backend: Literal["fastembed", "hash"] = "fastembed"
     fastembed_cache_dir: str | None = None

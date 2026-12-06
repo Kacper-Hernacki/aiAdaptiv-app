@@ -29,12 +29,14 @@ export function Header() {
   );
 }
 
-/** Nav (the log link only for admins) and the signed-in user. */
+/** Nav (log and settings links only for admins) and the signed-in user. */
 async function HeaderUser() {
   // A missing session is handled by each page (it knows its own `next`).
   // A backend outage is shown by the page too; the header just stays minimal.
   const me = await getMeOrNull().catch(() => null);
-  const items = me?.is_admin ? [...baseNav, { href: "/log", label: t.nav.log }] : baseNav;
+  const items = me?.is_admin
+    ? [...baseNav, { href: "/log", label: t.nav.log }, { href: "/settings", label: t.nav.settings }]
+    : baseNav;
   return (
     <>
       <NavLinks items={items} />

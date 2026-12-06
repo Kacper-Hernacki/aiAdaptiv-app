@@ -15,6 +15,11 @@
 - `login_as(user)`: makes `get_current_user` return `user` for the app.
 
 Tests always run with the `hash` embedding backend and the example policy.
+
+Settings saved in the app (`aiadaptiv.settings_store`, step 14): for tests
+that use `app` without `db`, the store reads as empty (its one read function
+is replaced), so routes see the YAML policy and the environment and never
+touch a database. The setup-code startup check is off (`setup_announce`).
 """
 
 from __future__ import annotations
@@ -38,6 +43,7 @@ os.environ["AIADAPTIV_EMBEDDING_BACKEND"] = "hash"
 os.environ["AIADAPTIV_AUTH_MODE"] = "dev"
 os.environ["AIADAPTIV_SECRET_KEY"] = "test-secret-key"
 os.environ["AIADAPTIV_POLICY_FILE"] = str(ROOT / "aiadaptiv.example.yaml")
+os.environ["AIADAPTIV_SETUP_ANNOUNCE"] = "false"
 
 from aiadaptiv import db as kbdb  # noqa: E402
 from aiadaptiv.config import get_settings  # noqa: E402
@@ -112,6 +118,11 @@ def app(request: pytest.FixtureRequest) -> Iterator[FastAPI]:
             yield session
 
         application.dependency_overrides[kbdb.get_session] = _session
+    else:
+        from aiadaptiv import settings_store
+
+        monkeypatch: pytest.MonkeyPatch = request.getfixturevalue("monkeypatch")
+        monkeypatch.setattr(settings_store, "_rows", lambda _session, _keys: {})
     yield application
     application.dependency_overrides.clear()
 

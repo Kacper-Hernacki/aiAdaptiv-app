@@ -109,6 +109,12 @@ export type LogEntry = {
   redactions: number | null;
   status: string;
   error: string | null;
+  /** Set on `withheld` rows: the question was not sent to this provider. */
+  withheld?: {
+    provider: string;
+    model: string | null;
+    documents: { id: number; level: number }[];
+  } | null;
   latency_ms: number | null;
 };
 
@@ -240,6 +246,8 @@ export async function readJson<T>(res: Response): Promise<T> {
 export function errorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return t.errors.network;
   const withLog = (text: string) => (error.logId ? `${text} (${t.ask.logRef(error.logId)})` : text);
+  // Not sent to an external model: the backend's message names the provider.
+  if (error.logStatus === "withheld" && error.detail) return withLog(error.detail);
   switch (error.kind) {
     case "network":
       return t.errors.network;

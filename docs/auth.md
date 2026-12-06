@@ -8,10 +8,31 @@ aiAdaptiv app has two login modes, set by `AIADAPTIV_AUTH_MODE` in `.env`:
 - `oidc`: sign-in only through Microsoft and/or Google. The login page shows a
   button for each provider that has a client id and secret configured.
 
+## First-run setup and the sign-in step of the wizard
+
+On a new installation, open `/setup` and enter the one-time setup code (the
+value of `AIADAPTIV_SETUP_TOKEN`, or the code the app logged at startup) and
+your email. You become the first admin; signing in first does not make anyone
+admin. The wizard's sign-in step stores a Microsoft Entra ID or Google client
+id and secret in the database (the secret encrypted with a key derived from
+`AIADAPTIV_SECRET_KEY`) and shows the redirect URI to register, built from
+`AIADAPTIV_PUBLIC_URL`. "Test sign-in" runs a real sign-in with it. A client
+saved in the app wins over the one in `.env`; the settings page (`/settings`)
+changes it later.
+
+After setup, `auth_mode` becomes `oidc`. The dev form stays only when
+`AIADAPTIV_AUTH_MODE=dev` and `AIADAPTIV_PUBLIC_URL` is a localhost origin, so
+a server that kept `dev` in `.env` stops offering it once set up. See
+[api.md](api.md#first-run-setup).
+
+## Clearance and admin rights
+
 Your clearance comes from the policy file (see [policy.md](policy.md)), not
 from the identity provider. Every sign-in checks the email against `users:`,
 then `domains:`, then `default_clearance`. Admin rights follow `admins:` on
-every login.
+every login. Domains and admins saved in the app (wizard or `/settings`) are
+layered over the file: saved domains replace the file's `domains:`, and admins
+are the union of the file's `admins:` and the first admin from setup.
 
 ## Redirect URIs
 

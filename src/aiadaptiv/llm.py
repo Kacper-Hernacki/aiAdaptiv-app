@@ -252,11 +252,20 @@ def is_mock(spec: ModelConfig) -> bool:
     return spec.litellm_model.startswith(MOCK_PREFIX)
 
 
-def complete(spec: ModelConfig, messages: Sequence[Message], **kw: Any) -> Completion:
-    """Call the model through the current transport and price the result."""
+def complete(
+    spec: ModelConfig, messages: Sequence[Message], *, api_key: str | None = None, **kw: Any
+) -> Completion:
+    """Call the model through the current transport and price the result.
+
+    `api_key`: a key stored in the app (step 14, `settings_store.api_key_for`),
+    passed to LiteLLM for this call only. Without it LiteLLM reads the
+    provider's environment variable (OPENAI_API_KEY, ...). Never logged.
+    """
     kwargs: dict[str, Any] = {"model": spec.litellm_model, "messages": [dict(m) for m in messages]}
     if spec.api_base:
         kwargs["api_base"] = spec.api_base
+    if api_key:
+        kwargs["api_key"] = api_key
     if is_mock(spec):
         kwargs["custom_llm_provider"] = "openai"  # litellm needs a provider; never contacted
     kwargs.update(kw)
@@ -272,6 +281,38 @@ def complete(spec: ModelConfig, messages: Sequence[Message], **kw: Any) -> Compl
         cost_usd=compute_cost(spec, response, prompt_tokens, completion_tokens),
         model=spec.name,
     )
+
+
+# Display names for the refusal message and the log ("did not go to OpenAI").
+PROVIDER_LABELS = {
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "mistral": "Mistral",
+    "azure": "Azure OpenAI",
+    "gemini": "Google Gemini",
+    "vertex_ai": "Google Vertex AI",
+    "bedrock": "AWS Bedrock",
+    "groq": "Groq",
+    "cohere": "Cohere",
+}
+
+
+def provider_label(spec: ModelConfig) -> str:
+    """Who receives the prompt: "OpenAI" for `openai/gpt-4o-mini`, else the model name."""
+    prefix = (spec.api_key_ref or spec.litellm_model.split("/", 1)[0]).lower()
+    return PROVIDER_LABELS.get(prefix, spec.name)
+
+
+PING_MESSAGES = [{"role": "user", "content": "Reply with OK."}]
+
+
+def ping(spec: ModelConfig, *, api_key: str | None = None) -> Completion:
+    """One tiny call ("Test key" in the wizard): a fixed prompt, one token back.
+
+    No document text and no user data is sent. Errors propagate; the caller
+    must scrub the key from any message it shows (`secrets.scrub`).
+    """
+    return complete(spec, PING_MESSAGES, api_key=api_key, max_tokens=1)
 
 
 def compute_cost(

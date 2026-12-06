@@ -25,6 +25,8 @@ raised *after* its log row is committed; it carries `status` (the log
 status) and `log_id`:
 
     BudgetExceededError   status "budget_exceeded"   (HTTP 429)
+    WithheldError         status "withheld"          (HTTP 409: see "No silent
+                                                      fallback" below)
     NoModelError          status "no_model"          (HTTP 503: the policy has
                                                       no model cleared for the
                                                       retrieved content — a
@@ -36,6 +38,23 @@ status) and `log_id`:
                                                       than MAX_QUESTION_CHARS)
     ChatFailed            status "error"             (HTTP 500; anything else,
                                                       incl. redaction unavailable)
+
+No silent fallback (step 14). When the retrieved documents are above every
+model's `max_level` and the policy has an external model (one the question
+would otherwise have gone to), nothing is sent anywhere: `WithheldError` with
+"This question touches confidential documents, and no private model is
+configured, so it was not sent to OpenAI." The log row has status `withheld`,
+`model` = that external model, `document_ids` = the withheld documents, and
+`error` = JSON `{"provider", "model", "documents": [{"id", "level"}]}` (read
+back by `logbook.withheld_info`).
+
+The policy. By default `settings_store.effective_policy(session,
+current_policy())`: the YAML policy with the settings saved in the app on
+top. It decides the retrieval clearance (the user's stored clearance, capped
+at the policy's highest level), the budgets and the routing. A model with
+`api_key_ref` is called with the key stored in the app (decrypted only for
+the call; a key that cannot be decrypted fails the request, nothing is sent).
+The key is scrubbed from any error text before it is logged.
 
 The question in the log. `RequestLog.question_redacted` holds the question
 with the policy's `redaction.entities` replaced by Presidio
@@ -57,6 +76,7 @@ for the policy's spaCy model are used.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -65,10 +85,11 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from sqlalchemy.orm import Session
 
-from aiadaptiv import budget, llm, redact, retrieval
-from aiadaptiv.config import ModelConfig, Policy, get_settings
+from aiadaptiv import budget, llm, redact, retrieval, settings_store
+from aiadaptiv.config import ModelConfig, Policy, PolicyError, get_settings
 from aiadaptiv.models import RequestLog
 from aiadaptiv.retrieval import RetrievedChunk
+from aiadaptiv.secrets import scrub
 
 if TYPE_CHECKING:
     from aiadaptiv.models import User
@@ -83,6 +104,7 @@ STATUS_OK = "ok"
 STATUS_BUDGET = "budget_exceeded"
 STATUS_NO_MODEL = "no_model"
 STATUS_ERROR = "error"
+STATUS_WITHHELD = "withheld"
 
 SYSTEM_PROMPT = (
     "You answer questions for a team using only the numbered sources in the "
@@ -142,6 +164,27 @@ class UnknownModelError(ChatError):
     status = STATUS_NO_MODEL
 
 
+class WithheldError(ChatError):
+    """Not sent: the documents are above every model and the only candidates are external."""
+
+    status = STATUS_WITHHELD
+
+
+class _Withheld(Exception):  # internal: raised inside the pipeline, logged by `answer`
+    def __init__(self, message: str, detail: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.message = message
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class _Clearance:
+    """What retrieval reads of a user: their id and the clearance to search with."""
+
+    id: int | None
+    clearance: int
+
+
 class InvalidQuestion(ChatError):
     status = STATUS_ERROR
 
@@ -154,6 +197,45 @@ class ChatFailed(ChatError):
 def current_policy() -> Policy:
     """The configured policy. Tests replace this function."""
     return get_settings().policy
+
+
+def withheld_from(policy: Policy, requested: str | None) -> ModelConfig | None:
+    """The external model a refused question would have gone to: the requested
+    one when it is external, else the first external model in policy order."""
+    if requested:
+        spec = policy.model(requested)
+        if spec is not None and spec.external:
+            return spec
+    return next((m for m in policy.models if m.external), None)
+
+
+def _level_name(policy: Policy, level: int) -> str:
+    try:
+        return policy.level_name(level)
+    except PolicyError:
+        return str(level)
+
+
+def withheld(
+    policy: Policy,
+    blocked: ModelConfig,
+    grouped: list[tuple[Source, list[RetrievedChunk]]],
+) -> _Withheld:
+    """The refusal for documents above `blocked.max_level` (no model may see them)."""
+    documents = []
+    for source, doc_chunks in grouped:
+        level = max(c.level for c in doc_chunks)
+        if level > blocked.max_level:
+            documents.append({"id": source.document_id, "level": level})
+    top = max((d["level"] for d in documents), default=blocked.max_level + 1)
+    provider = llm.provider_label(blocked)
+    private = any(not m.external for m in policy.models)
+    reason = "no private model may read them" if private else "no private model is configured"
+    message = (
+        f"This question touches {_level_name(policy, top)} documents, and {reason}, "
+        f"so it was not sent to {provider}."
+    )
+    return _Withheld(message, {"provider": provider, "model": blocked.name, "documents": documents})
 
 
 def effective_level(chunks: list[RetrievedChunk]) -> int:
@@ -225,7 +307,7 @@ def answer(
 
     Raises a `ChatError` subclass (after logging) when no answer is produced.
     """
-    policy = policy or current_policy()
+    policy = policy or settings_store.effective_policy(session, current_policy())
     started = time.perf_counter()
     question = (question or "").strip()
 
@@ -239,6 +321,8 @@ def answer(
         "cost_usd": Decimal("0"),
         "redactions": 0,
     }
+
+    api_key: str | None = None  # a stored key, scrubbed from every error text
 
     def write_log(status: str, error: str | None = None) -> int:
         entry = RequestLog(
@@ -256,7 +340,8 @@ def answer(
     def fail(
         err_cls: type[ChatError], message: str, cause: BaseException | None = None
     ) -> NoReturn:
-        log_id = write_log(err_cls.status, _error_text(cause) if cause else message)
+        error = scrub(_error_text(cause), api_key) if cause else message
+        log_id = write_log(err_cls.status, error)
         raise err_cls(message, log_id=log_id) from cause
 
     if not question:
@@ -267,14 +352,28 @@ def answer(
     try:
         with session.begin_nested():
             budget.check(session, user, policy)
-            chunks = retrieval.search(session, user, question, k=k)
+            searcher: Any = user
+            stored = getattr(user, "clearance", None)
+            if isinstance(stored, int) and stored > policy.max_level:
+                # A stored level the policy no longer has: search at its top.
+                searcher = _Clearance(user.id, policy.max_level)
+            chunks = retrieval.search(session, searcher, question, k=k)
 
         level = effective_level(chunks)
         grouped = group_sources(chunks)
         row["effective_level"] = level
         row["document_ids"] = [s.document_id for s, _ in grouped]
 
-        spec: ModelConfig = llm.route(policy, level, model)
+        try:
+            spec: ModelConfig = llm.route(policy, level, model)
+        except llm.NoApprovedModel:
+            blocked = withheld_from(policy, model)
+            if blocked is None:
+                raise
+            refusal = withheld(policy, blocked, grouped)
+            row["model"] = blocked.name
+            row["document_ids"] = [d["id"] for d in refusal.detail["documents"]]
+            raise refusal from None
         row["model"] = spec.name
 
         messages = build_messages(question, grouped)
@@ -284,7 +383,8 @@ def answer(
             )
             row["redactions"] = count
 
-        completion = llm.complete(spec, messages)
+        api_key = settings_store.api_key_for(session, spec)
+        completion = llm.complete(spec, messages, api_key=api_key)
         row["prompt_tokens"] = completion.prompt_tokens
         row["completion_tokens"] = completion.completion_tokens
         row["cost_usd"] = completion.cost_usd
@@ -292,6 +392,9 @@ def answer(
         fail(BudgetExceededError, f"The {exc.scope} monthly budget has been reached.", exc)
     except llm.UnknownModel as exc:
         fail(UnknownModelError, f"Unknown model {exc.name!r}.", exc)
+    except _Withheld as exc:
+        log_id = write_log(STATUS_WITHHELD, json.dumps(exc.detail))
+        raise WithheldError(exc.message, log_id=log_id) from None
     except llm.NoApprovedModel as exc:
         fail(
             NoModelError,
@@ -299,7 +402,10 @@ def answer(
             exc,
         )
     except Exception as exc:
-        log.exception("chat request failed")
+        # The traceback could carry a provider message quoting the key.
+        log.error(
+            "chat request failed: %s", scrub(_error_text(exc), api_key), exc_info=api_key is None
+        )
         fail(ChatFailed, "The request failed.", exc)
 
     log_id = write_log(STATUS_OK)
