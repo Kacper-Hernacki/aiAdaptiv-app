@@ -67,9 +67,19 @@ cleared for it. See [docs/eval.md](docs/eval.md).
 | Latency p50 / p95 | _TBD_ |
 | Model | _TBD_ |
 
-## Quickstart
+## Install
 
-You need Docker with Compose v2. The first start downloads the default local
+To run a released version, use the signed images and the release's compose
+file: download `docker-compose.yml` and `.env.template`, check `SHA256SUMS`,
+verify the signatures with `cosign verify`, fill in `.env`, then
+`docker compose up -d`. Or let `install.sh` do the same steps for you. Both
+paths, an external database, upgrades and uninstalling are in
+[docs/install.md](docs/install.md).
+
+## Quickstart (from source)
+
+To try or develop it from a clone (builds the images locally). You need
+Docker with Compose v2. The first start downloads the default local
 model (`qwen2.5:1.5b`, about 1 GB) and the embedding model.
 
 ```bash
