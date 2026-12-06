@@ -43,7 +43,7 @@ from aiadaptiv.auth import (
 )
 from aiadaptiv.config import Policy, Settings, parse_public_url
 from aiadaptiv.deps import get_current_user
-from aiadaptiv.models import User
+from aiadaptiv.models import AppSetting, User
 from aiadaptiv.users import (
     get_or_create_user,
     get_user_by_email,
@@ -162,6 +162,7 @@ def users_db(request: pytest.FixtureRequest) -> Iterator[Session]:
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     User.__table__.create(engine)
+    AppSetting.__table__.create(engine)  # settings saved in the app (step 14)
     with Session(engine, expire_on_commit=False) as sqlite_session:
         yield sqlite_session
     engine.dispose()

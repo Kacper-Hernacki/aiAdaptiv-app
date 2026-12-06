@@ -32,9 +32,37 @@ models:
 - `input_cost_per_1k` / `output_cost_per_1k` — optional prices in USD. Leave
   them out to use LiteLLM's price table. They feed the budgets and the log.
 
-## API keys
+## No silent fallback
 
-LiteLLM reads provider keys from the environment. Put them in `.env`:
+If the documents a question needs are above every model's `max_level` and
+the list has an external model, nothing is sent. The answer is a refusal that
+names the provider ("This question touches confidential documents, and no
+private model is configured, so it was not sent to OpenAI."), and the
+request log gets a `withheld` row with the provider and the withheld document
+ids and levels. The log page shows it as "did not go to OpenAI". Add a
+private model (or raise a model's `max_level`, if your policy allows it) to
+answer such questions.
+
+## Choosing models in the app
+
+The first-run wizard (`/setup`) and the settings page (`/settings`) offer:
+
+- **Private:** the bundled Ollama model (start compose with the `private`
+  profile), cleared for every level.
+- **Fast:** paste an OpenAI, Anthropic or Mistral key. The model is external,
+  may see documents up to `internal`, and prompts to it are redacted. "Test
+  key" makes one tiny call.
+
+The models chosen there replace the policy file's `models:` list. Keys are
+stored encrypted (Fernet, key derived from `AIADAPTIV_SECRET_KEY`); the app
+shows only their last 4 characters, never logs them and never stores them in
+the request log. Changing `AIADAPTIV_SECRET_KEY` makes them unreadable: enter
+them again.
+
+## API keys in the environment
+
+Without a key saved in the app, LiteLLM reads provider keys from the
+environment. Put them in `.env`:
 
 ```bash
 OPENAI_API_KEY=...

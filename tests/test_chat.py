@@ -259,10 +259,13 @@ def test_budget_exceeded_logs_and_raises(fake, monkeypatch, regex_analyzer):
 
 
 def test_no_approved_model_logs_no_model(fake, regex_analyzer):
+    # Only private models, none cleared for the level: no_model. (With an
+    # external model in the policy this is a "withheld" refusal: test_setup.py.)
+    low_private = {**PRIVATE, "max_level": "internal"}
     fake.chunks = [_chunk(1, RESTRICTED, "top secret")]
     with llm.capture() as rec, pytest.raises(chat.NoModelError):
         chat.answer(
-            fake.session, fake.user, "q", policy=make_policy(CLOUD), analyzer=regex_analyzer
+            fake.session, fake.user, "q", policy=make_policy(low_private), analyzer=regex_analyzer
         )
     assert rec.calls == []
     [row] = fake.session.logs
@@ -493,7 +496,7 @@ def test_budget_accumulates_from_logged_costs(db, make_user, monkeypatch, regex_
 
 def test_no_approved_model_returns_503(db, make_user, client, login_as, monkeypatch):
     _seed(db)
-    p = make_policy(CLOUD)
+    p = make_policy({**PRIVATE, "max_level": "internal"})
     monkeypatch.setattr(chat, "current_policy", lambda: p)
     login_as(make_user(RESTRICTED))
     with llm.capture() as rec:

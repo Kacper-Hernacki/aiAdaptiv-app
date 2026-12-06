@@ -115,8 +115,10 @@ Requires sign-in.
 ```
 
 `name` may be `null`. `provider` is how the account was created (`microsoft`,
-`google`, `dev`, `cli`). Clearance and admin rights come from the policy file
-and are refreshed at every sign-in. Errors: 401.
+`google`, `dev`, `cli`, `setup`). Clearance and admin rights come from the
+effective policy (the policy file with the settings saved in the app on top)
+and are refreshed at every sign-in. `auth_mode` and `dev_login` are the
+effective ones (see "First-run setup"). Errors: 401.
 
 ### GET /api/levels
 
@@ -193,6 +195,7 @@ Errors have the shape `{"detail": "<message>", "status": "<log status>", "log_id
 |---|---|---|
 | 400 | `error` | Empty question, or longer than the maximum length |
 | 400 | `no_model` | `model` is not in the policy |
+| 409 | `withheld` | The retrieved documents are above every model, and the question would have gone to an external model. Nothing was sent; `detail` names the provider: "This question touches confidential documents, and no private model is configured, so it was not sent to OpenAI." |
 | 429 | `budget_exceeded` | The user's or the global monthly budget is used up |
 | 503 | `no_model` | No approved model may see the retrieved documents (a policy setup issue) |
 | 500 | `error` | Anything else; details only in the server log |
@@ -263,7 +266,7 @@ above clearance).
 ### GET /api/log?limit=50
 
 Admin only. `limit` must be between 1 and 500 (default 50). Returns the latest
-requests, newest first:
+requests, newest first (`withheld` is `null` except on `withheld` rows):
 
 ```json
 [
@@ -282,15 +285,164 @@ requests, newest first:
     "redactions": 0,
     "status": "ok",
     "error": null,
+    "withheld": null,
     "latency_ms": 1350
   }
 ]
 ```
 
+A `withheld` row (the question was not sent to an external model) has
+`model` = the external model it would have gone to, `document_ids` = the
+withheld documents, `error` = `"did not go to OpenAI"`, and
+`"withheld": {"provider": "OpenAI", "model": "gpt-4o-mini", "documents":
+[{"id": 4, "level": 2}]}`.
+
 The question is stored with personal data redacted by Presidio. If redaction
 could not run, the log holds a placeholder instead of the question. Document
-text is never logged. `status` is `ok`, `budget_exceeded`, `no_model` or
-`error`. Errors: 401, 403 (`"admin only"`), 422 (`limit` out of range).
+text is never logged. `status` is `ok`, `budget_exceeded`, `no_model`,
+`withheld` or `error`. Errors: 401, 403 (`"admin only"`), 422 (`limit` out of range).
+
+## First-run setup
+
+No sign-in needed. Nobody becomes admin by signing in first: the person who
+enters the one-time **setup code** does. The code is `AIADAPTIV_SETUP_TOKEN`;
+when that is unset, the app generates one at startup while setup is pending,
+stores only its SHA-256 hash and logs the code once (a restart prints a new
+one and the old one stops working). An `AIADAPTIV_SETUP_TOKEN` value is never
+printed.
+
+### GET /api/setup/status
+
+`200 {"needs_setup": true}` while setup is pending, `410 {"needs_setup": false}`
+once it is done. Nothing else about the installation is exposed.
+
+### POST /api/setup
+
+```json
+{"code": "<setup code>", "admin_email": "boss@example.com"}
+```
+
+The code is compared as SHA-256 hashes in constant time. The claim is one
+transaction that inserts the `setup.completed` row; a second, concurrent claim
+fails on that row's primary key. On success (`201 {"admin_email", "user_id"}`)
+the email is added to the admins stored in the app, the user is created (or
+updated) as an admin at the highest level, the code is spent, and the browser
+is signed in as that user, so the wizard continues with the admin settings
+API below.
+
+| Code | When |
+|---|---|
+| 403 | Wrong code (`{"detail": "wrong setup code"}`) |
+| 410 | Setup is already complete |
+| 422 | `admin_email` is not an email address |
+| 429 | 10 wrong codes within a minute (per process) |
+| 503 | No code to compare with (`AIADAPTIV_SETUP_TOKEN` unset and none generated) |
+
+Every other path under `/api/setup/` answers 404 while setup is pending and
+410 afterwards.
+
+After setup, `auth_mode` becomes `oidc`: the dev sign-in form stays only when
+`AIADAPTIV_AUTH_MODE=dev` and `AIADAPTIV_PUBLIC_URL` is a localhost origin
+(`http://localhost:3000`, `127.0.0.1`, `::1`). With `AIADAPTIV_AUTH_MODE=oidc`
+it is never available.
+
+## Admin settings
+
+Admin only (401 / 403 otherwise). What an admin changes here is stored in the
+database and layered over the policy file: the **effective policy**. A field
+set here replaces the file's field (`domains`, `budgets`, `models`); admins
+are the union of both. Level names come from the file and are not editable.
+Every access decision (retrieval, uploads, routing, budgets, `/api/me`,
+admin rights at sign-in) reads the effective policy. This is not a user
+panel: user levels stay with `aiadaptiv users set-level`.
+
+Secrets (OIDC client secrets, API keys) are encrypted with Fernet under a key
+derived from `AIADAPTIV_SECRET_KEY` (HKDF-SHA256). Responses only ever carry
+their last 4 characters; they are not logged and never stored in the request
+log. Storing one is refused (409) while `AIADAPTIV_SECRET_KEY` is the built-in
+placeholder. Changing `AIADAPTIV_SECRET_KEY` makes stored secrets unreadable:
+a provider whose secret cannot be decrypted is not offered for sign-in, and a
+model whose key cannot be decrypted fails (nothing is sent); enter them again.
+
+### GET /api/admin/settings
+
+```json
+{
+  "setup_complete": true,
+  "levels": ["public", "internal", "confidential", "restricted"],
+  "domains": {"example.com": "internal"},
+  "default_clearance": "internal",
+  "budgets": {"per_user_monthly_usd": 5.0, "global_monthly_usd": 100.0},
+  "models": [{"name": "gpt-4o-mini", "litellm_model": "openai/gpt-4o-mini", "external": true,
+              "max_level": 1, "max_level_name": "internal", "provider": "OpenAI",
+              "api_key_ref": "openai", "key_last4": "7Q2x"}],
+  "private_model": false,
+  "fast": {"provider": "openai", "model": "openai/gpt-4o-mini", "key_last4": "7Q2x"},
+  "fast_providers": [{"name": "openai", "label": "OpenAI", "default_model": "openai/gpt-4o-mini"}],
+  "sign_in": {
+    "auth_mode": "oidc",
+    "public_url": "https://kb.example.com",
+    "providers": {
+      "microsoft": {"label": "Microsoft", "configured": true, "source": "app",
+                    "client_id": "…", "secret_last4": "abcd", "tenant": "…",
+                    "redirect_uri": "https://kb.example.com/auth/microsoft/callback"},
+      "google": {"label": "Google", "configured": false, "source": null, "client_id": null,
+                 "secret_last4": null, "tenant": null,
+                 "redirect_uri": "https://kb.example.com/auth/google/callback"}
+    }
+  },
+  "secrets_storable": true
+}
+```
+
+`source` is `app` (saved here), `environment` (from `.env`) or `null`. The
+redirect URI is built from `AIADAPTIV_PUBLIC_URL` (from the request when it
+is unset). Every `PUT`/`DELETE` below answers with this body.
+
+### PUT /api/admin/settings/domains
+
+`{"domains": {"example.com": "internal"}}`: company email domains and the
+level (name or number) a **new** user of each gets at first sign-in. Existing
+users keep their level. Replaces the file's `domains:`. 422 for a bad domain
+or level.
+
+### PUT /api/admin/settings/budgets
+
+`{"per_user_monthly_usd": 5, "global_monthly_usd": 100}` (both ≥ 0).
+
+### PUT /api/admin/settings/sign-in/{provider}
+
+`provider` is `microsoft` or `google`. Body: `{"client_id", "client_secret",
+"tenant"}`; `tenant` is for Microsoft (tenant id, verified domain, or
+`common`); omit `client_secret` to keep the stored one. A client saved here
+wins over the one in `.env`. Test it by signing in with
+`/login/{provider}`. `DELETE` removes the saved client.
+
+### PUT /api/admin/settings/models
+
+```json
+{"private": true, "fast": {"provider": "openai", "api_key": "sk-…", "model": null}}
+```
+
+- `private`: the bundled Ollama model (`ollama/qwen2.5:1.5b`, needs the
+  `private` compose profile), cleared for every level.
+- `fast`: `provider` is `openai`, `anthropic` or `mistral`; `model` is
+  optional (`<provider>/<model>`; defaults `openai/gpt-4o-mini`,
+  `anthropic/claude-haiku-4-5`, `mistral/mistral-small-latest`). `api_key` is
+  required the first time and kept when omitted. The model is external,
+  `max_level: internal`, and redaction for external models is turned on.
+
+With both, the fast model is tried first and the private one answers what
+the fast one may not see. With only the fast model, a question that needs
+documents above `internal` is refused (`withheld`, see `POST /api/ask`). The
+list replaces the file's `models:`. 422 when neither is chosen.
+
+### POST /api/admin/settings/models/test
+
+`{"provider": "openai", "api_key": "sk-…"}` (`api_key` optional: the stored
+key is used). Makes one tiny call ("Reply with OK.", at most one token back)
+and answers `{"ok": true, "detail": "OpenAI answered."}` or
+`{"ok": false, "detail": "<error, without the key>"}`. Nothing is stored.
 
 ## Sample company and leak test (admin)
 

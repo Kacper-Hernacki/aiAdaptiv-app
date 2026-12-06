@@ -12,6 +12,9 @@ message with the same HTTP status):
 - 503 no approved model may see the retrieved documents. A policy problem on
   the server side, not something the client can fix by retrying differently,
   hence 503 rather than 409.
+- 409 withheld: the documents are above every model and the question would
+  have gone to an external one, so nothing was sent (`status: "withheld"`;
+  the message names the provider)
 - 400 unknown model name, or an empty / too long question
 - 500 anything else (details only in the log)
 """
@@ -25,7 +28,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from aiadaptiv import chat, logbook
+from aiadaptiv import chat, logbook, settings_store
 from aiadaptiv.config import Policy, PolicyError
 from aiadaptiv.db import get_session
 from aiadaptiv.deps import get_current_user
@@ -37,6 +40,7 @@ router.include_router(logbook.router)
 
 HTTP_STATUS: dict[type[chat.ChatError], int] = {
     chat.BudgetExceededError: status.HTTP_429_TOO_MANY_REQUESTS,
+    chat.WithheldError: status.HTTP_409_CONFLICT,
     chat.NoModelError: status.HTTP_503_SERVICE_UNAVAILABLE,
     chat.UnknownModelError: status.HTTP_400_BAD_REQUEST,
     chat.InvalidQuestion: status.HTTP_400_BAD_REQUEST,
@@ -85,7 +89,7 @@ def api_ask(
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> JSONResponse:
-    policy = chat.current_policy()
+    policy = settings_store.effective_policy(session, chat.current_policy())
     try:
         answer = chat.answer(session, user, body.question, body.model or None, policy=policy)
     except chat.ChatError as exc:
@@ -123,8 +127,12 @@ def _render(
 
 
 @router.get("/ask", response_class=HTMLResponse)
-def ask_page(request: Request, user: User = Depends(get_current_user)) -> HTMLResponse:
-    return _render(request, user, chat.current_policy())
+def ask_page(
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> HTMLResponse:
+    return _render(request, user, settings_store.effective_policy(session, chat.current_policy()))
 
 
 @router.post("/ask", response_class=HTMLResponse)
@@ -135,7 +143,7 @@ def ask_submit(
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
-    policy = chat.current_policy()
+    policy = settings_store.effective_policy(session, chat.current_policy())
     try:
         answer = chat.answer(session, user, question, model or None, policy=policy)
     except chat.ChatError as exc:

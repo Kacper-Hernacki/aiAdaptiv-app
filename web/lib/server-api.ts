@@ -17,6 +17,7 @@ import {
 } from "./api";
 import type { LeakTestList, SampleStatus } from "./demo";
 import { signinPath } from "./next-param";
+import type { AdminSettings, SetupStatus } from "./setup";
 
 /**
  * Server-side calls to the backend. The incoming request's cookie is forwarded
@@ -95,3 +96,16 @@ export const getLog = (next: string, limit = 100) => get<LogEntry[]>(`/api/log?l
 export const getSampleStatus = (next: string) => get<SampleStatus>("/api/admin/sample", next);
 export const listLeakTestRuns = (next: string, limit = 20) =>
   get<LeakTestList>(`/api/admin/leak-test?limit=${limit}`, next);
+
+/** GET /api/setup/status (public). 410 means setup is done. Null when unreachable. */
+export async function getSetupStatus(): Promise<SetupStatus | null> {
+  try {
+    const res = await backendFetch("/api/setup/status");
+    if (res.status === 410) return { needs_setup: false };
+    return await readJson<SetupStatus>(res);
+  } catch {
+    return null;
+  }
+}
+
+export const getAdminSettings = (next: string) => get<AdminSettings>("/api/admin/settings", next);

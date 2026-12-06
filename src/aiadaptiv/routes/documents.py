@@ -15,7 +15,8 @@ Routes:
 - GET  /api/documents/{id}        JSON metadata + chunk texts
 - DELETE /api/documents/{id}      delete (admin)
 
-An admin may not upload above their own clearance (403).
+An admin may not upload above their own clearance (403). Levels come from the
+effective policy (`settings_store.effective_policy`).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from aiadaptiv import ingest
+from aiadaptiv import ingest, settings_store
 from aiadaptiv.config import PolicyError, get_settings
 from aiadaptiv.db import get_session
 from aiadaptiv.deps import get_current_user, require_admin
@@ -131,7 +132,7 @@ async def _read_limited(upload: UploadFile, limit: int) -> bytes:
 async def _upload(
     session: Session, user: User, file: UploadFile, title: str, level: str
 ) -> Document:
-    policy = get_settings().policy
+    policy = settings_store.effective_policy(session)
     try:
         level_value = policy.level_value(level)
     except PolicyError as exc:
@@ -219,7 +220,7 @@ def _render_list(
     error: str | None = None,
     code: int = 200,
 ) -> HTMLResponse:
-    policy = get_settings().policy
+    policy = settings_store.effective_policy(session)
     rows = [{**_document_json(doc), "chunks": n} for doc, n in visible_documents(session, user)]
     return templates.TemplateResponse(
         request,

@@ -21,7 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from aiadaptiv import chat, demo, leaktest
+from aiadaptiv import chat, demo, leaktest, settings_store
+from aiadaptiv.config import Policy
 from aiadaptiv.db import get_session
 from aiadaptiv.deps import require_admin
 from aiadaptiv.models import LeakTestRun, User
@@ -31,19 +32,24 @@ router = APIRouter(tags=["demo"])
 RUN_NOT_FOUND = "leak test run not found"
 
 
+def _policy(session: Session) -> Policy:
+    """The effective policy: the configured one with the app's DB settings on top."""
+    return settings_store.effective_policy(session, chat.current_policy())
+
+
 # ---- sample company ---------------------------------------------------------------
 @router.get("/api/admin/sample")
 def sample_status(
     session: Session = Depends(get_session), admin: User = Depends(require_admin)
 ) -> dict[str, Any]:
-    return demo.status(session, chat.current_policy(), admin.clearance)
+    return demo.status(session, _policy(session), admin.clearance)
 
 
 @router.post("/api/admin/sample")
 def sample_load(
     session: Session = Depends(get_session), admin: User = Depends(require_admin)
 ) -> dict[str, Any]:
-    policy = chat.current_policy()
+    policy = _policy(session)
     try:
         demo.check_policy(policy)
     except demo.SampleUnavailable as exc:
@@ -81,12 +87,13 @@ def leak_test_run(
 ) -> dict[str, Any]:
     body = body or LeakTestRequest()
     offline = not body.real_model
+    policy = _policy(session)
     try:
         with leaktest.exclusive():
             if body.mode == leaktest.MODE_SAMPLE:
-                result = leaktest.run_sample(offline=offline)
+                result = leaktest.run_sample(policy=policy, offline=offline)
             else:
-                result = leaktest.run_my_documents(session, offline=offline)
+                result = leaktest.run_my_documents(session, policy=policy, offline=offline)
     except (leaktest.LeakTestBusy, leaktest.LeakTestUnavailable) as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     row = leaktest.store(session, result, admin)
