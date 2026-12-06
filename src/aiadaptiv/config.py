@@ -273,6 +273,17 @@ class Settings(BaseSettings):
             return None
         return parse_public_url(str(value))
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _psycopg_driver(cls, value: Any) -> Any:
+        # Hosted Postgres (e.g. Render) hands out postgres:// or postgresql://
+        # URLs; SQLAlchemy would pick psycopg2, which is not installed.
+        if isinstance(value, str):
+            for prefix in ("postgres://", "postgresql://"):
+                if value.startswith(prefix):
+                    return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
+
     _policy: Policy | None = PrivateAttr(default=None)
 
     @property

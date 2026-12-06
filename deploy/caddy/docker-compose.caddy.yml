@@ -1,0 +1,26 @@
+# Adds Caddy (automatic HTTPS) in front of the web UI of install/docker-compose.yml.
+# Put this file and the Caddyfile next to docker-compose.yml and set in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.caddy.yml
+#   AIADAPTIV_PUBLIC_URL=https://kb.example.com
+# The web service stays bound to 127.0.0.1 (AIADAPTIV_BIND); Caddy reaches it
+# over the compose network as web:3000. Only Caddy listens on 80 and 443.
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      AIADAPTIV_PUBLIC_URL: ${AIADAPTIV_PUBLIC_URL:?set AIADAPTIV_PUBLIC_URL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  caddy_data:
+  caddy_config:

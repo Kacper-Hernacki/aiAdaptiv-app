@@ -1,0 +1,70 @@
+# aiAdaptiv app on Render (Blueprint). Everything in the Frankfurt region.
+# Walkthrough, limits and the open questions: docs/deploy.md ("Render").
+#
+# Render reads render.yaml from the repository root: copy this file there in
+# your fork (or point the Blueprint at deploy/render/render.yaml).
+#
+#   aiadaptiv-db   Render Postgres 16 (pgvector: the app runs
+#                  CREATE EXTENSION IF NOT EXISTS vector at start).
+#   aiadaptiv-app  backend, the released image, private network only.
+#   aiadaptiv-web  web UI, public. It is built from web/ because the released
+#                  web image has its backend address (http://app:8000) fixed
+#                  at build time, and a Render private service gets a
+#                  generated host name. Set API_URL after the first deploy.
+#
+# There is no private model on Render (no Ollama): add a hosted model's API
+# key (e.g. OPENAI_API_KEY) to aiadaptiv-app and a policy that lists it.
+
+databases:
+  - name: aiadaptiv-db
+    databaseName: aiadaptiv
+    user: aiadaptiv
+    region: frankfurt
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+    # Reachable only from services in this Render account's private network.
+    ipAllowList: []
+
+services:
+  - type: pserv
+    name: aiadaptiv-app
+    runtime: image
+    image:
+      url: ghcr.io/kacper-hernacki/aiadaptiv-app:0.1.0
+    region: frankfurt
+    # The embedding model, Presidio and spaCy need about 2 GB of memory.
+    plan: standard
+    envVars:
+      # Render gives postgresql://...; the app switches it to psycopg 3.
+      - key: AIADAPTIV_DATABASE_URL
+        fromDatabase:
+          name: aiadaptiv-db
+          property: connectionString
+      - key: AIADAPTIV_SECRET_KEY
+        generateValue: true
+      # One-time setup code for the first-run wizard (shown in the dashboard,
+      # Environment tab). Whoever enters it becomes the first admin.
+      - key: AIADAPTIV_SETUP_TOKEN
+        generateValue: true
+      - key: AIADAPTIV_AUTH_MODE
+        value: oidc
+      # The address users open, e.g. https://aiadaptiv-web.onrender.com or
+      # your custom domain (origin only, no path).
+      - key: AIADAPTIV_PUBLIC_URL
+        sync: false
+      - key: AIADAPTIV_COOKIE_SECURE
+        value: "true"
+
+  - type: web
+    name: aiadaptiv-web
+    runtime: docker
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: ./web
+    region: frankfurt
+    plan: starter
+    envVars:
+      # http://<internal address of aiadaptiv-app> (dashboard: aiadaptiv-app,
+      # Connect, Internal), e.g. http://aiadaptiv-app-abcd:8000. Used at build
+      # time (rewrites) and at run time; redeploy the web service after changing it.
+      - key: API_URL
+        sync: false
