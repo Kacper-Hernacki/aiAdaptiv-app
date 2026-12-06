@@ -7,7 +7,9 @@ import { LevelBadge } from "@/components/LevelBadge";
 import { UploadForm } from "@/components/UploadForm";
 import { formatDate } from "@/lib/api";
 import { t } from "@/lib/copy";
-import { getLevels, listDocuments, requireMe } from "@/lib/server-api";
+import { getLevels, getSampleStatus, listDocuments, requireMe } from "@/lib/server-api";
+
+import { SampleCard } from "../leak-test/_components/SampleCard";
 
 export const metadata: Metadata = { title: t.documents.title };
 
@@ -31,14 +33,25 @@ export default function DocumentsPage() {
 
 async function DocumentsLoader() {
   const me = await requireMe(PATH);
-  const [documents, levels] = await Promise.all([
+  const [documents, levels, sample] = await Promise.all([
     listDocuments(PATH),
     // Only admins can upload, so only they need the level picker.
     me.is_admin ? getLevels(PATH) : Promise.resolve(null),
+    // The sample card is for admins: offered while there are no documents, kept while loaded.
+    me.is_admin ? getSampleStatus(PATH).catch(() => null) : Promise.resolve(null),
   ]);
+  const showSample = sample !== null && (documents.length === 0 || sample.loaded > 0);
 
   return (
     <>
+      {showSample ? <SampleCard status={sample} /> : null}
+      {me.is_admin && !showSample ? (
+        <p className="text-sm">
+          <Link href="/leak-test" className="text-accent underline-offset-2 hover:underline">
+            {t.sample.leakTestLink}
+          </Link>
+        </p>
+      ) : null}
       {me.is_admin && levels ? <UploadForm levels={levels.upload_levels} /> : null}
 
       {documents.length === 0 ? (

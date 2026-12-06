@@ -15,6 +15,7 @@ import {
   type Me,
   type ModelInfo,
 } from "./api";
+import type { LeakTestList, SampleStatus } from "./demo";
 import { signinPath } from "./next-param";
 
 /**
@@ -91,3 +92,6 @@ export const listDocuments = (next: string) => get<DocumentSummary[]>("/api/docu
 export const getDocument = (id: number, next: string) =>
   get<DocumentDetail>(`/api/documents/${encodeURIComponent(String(id))}`, next);
 export const getLog = (next: string, limit = 100) => get<LogEntry[]>(`/api/log?limit=${limit}`, next);
+export const getSampleStatus = (next: string) => get<SampleStatus>("/api/admin/sample", next);
+export const listLeakTestRuns = (next: string, limit = 20) =>
+  get<LeakTestList>(`/api/admin/leak-test?limit=${limit}`, next);

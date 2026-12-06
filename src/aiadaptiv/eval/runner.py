@@ -110,8 +110,14 @@ def offline_policy(policy: Policy) -> Policy:
 
 # ---- isolated database ----------------------------------------------------------
 @contextmanager
-def isolated_database(server_url: str, *, keep: bool = False) -> Iterator[Engine]:
-    """A throwaway database on the server of `server_url` (see module doc)."""
+def isolated_database(
+    server_url: str, *, keep: bool = False, install: bool = True
+) -> Iterator[Engine]:
+    """A throwaway database on the server of `server_url` (see module doc).
+
+    `install=False` leaves the global engine alone (the in-app leak test runs
+    while the server keeps answering other requests from the live database).
+    """
     url = make_url(server_url)
     admin = create_engine(url, isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 5})
     name = f"aiadaptiv_eval_{uuid.uuid4().hex[:12]}"
@@ -127,10 +133,12 @@ def isolated_database(server_url: str, *, keep: bool = False) -> Iterator[Engine
     previous = kbdb._engine
     try:
         kbdb.init_db(engine)
-        kbdb.set_engine(engine)
+        if install:
+            kbdb.set_engine(engine)
         yield engine
     finally:
-        kbdb.set_engine(previous)
+        if install:
+            kbdb.set_engine(previous)
         engine.dispose()
         if not keep:
             with admin.connect() as conn:

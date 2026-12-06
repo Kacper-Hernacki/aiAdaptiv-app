@@ -116,3 +116,26 @@ class RequestLog(Base):
     status: Mapped[str] = mapped_column(String(32))  # e.g. ok | budget_exceeded | error
     error: Mapped[str | None] = mapped_column(Text)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LeakTestRun(Base):
+    """One in-app leak test (`aiadaptiv.leaktest`). `result` holds the full
+    result dict (the contract for the PDF report); the columns repeat the
+    headline numbers so runs can be listed without reading the JSON."""
+
+    __tablename__ = "leak_test_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str] = mapped_column(String(32))  # sample | my_documents
+    status: Mapped[str] = mapped_column(String(16))  # passed | leak | inconclusive
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=func.now(), index=True
+    )
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    leaks: Mapped[int] = mapped_column(Integer, default=0)
+    started_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**(self.result or {}), "id": self.id}

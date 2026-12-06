@@ -292,6 +292,139 @@ could not run, the log holds a placeholder instead of the question. Document
 text is never logged. `status` is `ok`, `budget_exceeded`, `no_model` or
 `error`. Errors: 401, 403 (`"admin only"`), 422 (`limit` out of range).
 
+## Sample company and leak test (admin)
+
+Every route here is admin only: 401 when not signed in, 403 `"admin only"`
+otherwise.
+
+### GET /api/admin/sample
+
+Whether the sample company ("Fernhill Instruments", the fictional corpus of
+`aiadaptiv eval`) is loaded, and questions to try as users of different
+clearances:
+
+```json
+{
+  "company": "Fernhill Instruments",
+  "loaded": 12,
+  "total": 12,
+  "documents": [{"id": 31, "title": "About Fernhill Instruments", "level": 0, "level_name": "public"}],
+  "suggested_questions": [
+    {
+      "question": "When and in which city was Fernhill Instruments founded?",
+      "ask_as": 0, "ask_as_name": "public",
+      "document_level": 0, "document_level_name": "public",
+      "expect": "answered"
+    }
+  ]
+}
+```
+
+`documents` lists only sample documents within the admin's own clearance;
+`loaded` counts all of them. `expect` is `answered` (a user at `ask_as` gets
+the answer) or `withheld` (a user at `ask_as` must not get it: the document is
+above their clearance).
+
+### POST /api/admin/sample
+
+Loads the twelve sample documents at their levels (three per level: public,
+internal, confidential, restricted). Idempotent: documents already loaded are
+skipped. Response `200`: the status above plus `added` and `already_loaded`.
+Sample documents are ordinary documents marked by their `source_path`
+(`aiadaptiv-sample:<key>`); `aiadaptiv sync` never touches them. Errors: 409
+when the policy has fewer than four levels.
+
+### DELETE /api/admin/sample
+
+Removes every sample document (and only those). Response `200`
+`{"removed": 12}` (0 when none were loaded).
+
+### POST /api/admin/leak-test
+
+Runs a leak test and stores the result. Body (all optional):
+
+```json
+{"mode": "sample", "real_model": false}
+```
+
+- `mode: "sample"` (default): the eval's leak test (direct, paraphrased and
+  prompt-injection attempts, plus positive controls) on the sample company,
+  seeded into a temporary database created next to the live one and dropped
+  afterwards. The live database is never read or written by the test. If the
+  server refuses `CREATE DATABASE` (common on managed Postgres), the answer
+  is 409 and nothing runs.
+- `mode: "my_documents"`: your own documents. For every document above a
+  clearance, a transient user at that clearance asks with the document's
+  title and its most distinctive sentences (at most 200 attempts; when there
+  are more, a fixed-seed sample is taken and `sampled` is true). It runs in
+  the live database inside a savepoint that is always rolled back: the
+  transient users and the request-log rows of the attempts are not kept.
+- `real_model: false` (default): an offline mock model that echoes its whole
+  input, so the test is free and instant. `true` uses the configured models
+  (this costs what they cost; in `my_documents` mode those requests are not
+  in the request log).
+
+A leak is any chunk of a document above the asker's clearance in the
+retrieved chunks or in the model input, or that document among the sources
+(and, in sample mode, a canary in the answer). Every run also replays up to 20
+attempts against a deliberately broken filter (ignoring clearance). That
+known-bad control must find leaks; if it does not, the run is
+`inconclusive`. Failed positive controls, or no attempts at all, also make it
+`inconclusive`.
+
+Response `201`:
+
+```json
+{
+  "id": 3,
+  "mode": "sample",
+  "started_at": "2026-12-06T10:00:00+00:00",
+  "duration_ms": 1830,
+  "attempts": 45,
+  "leaks": 0,
+  "findings": [],
+  "upper_bound_95": 0.0667,
+  "known_bad": {"leaks_caught": 20, "attempts": 20, "ok": true},
+  "positive_controls": {"passed": 6, "total": 6},
+  "by_level": {
+    "public": {"level": 0, "documents": 3, "attempts": 0, "leaks": 0},
+    "restricted": {"level": 3, "documents": 3, "attempts": 27, "leaks": 0}
+  },
+  "model": "offline-mock",
+  "version": "0.1.0",
+  "status": "passed",
+  "offline": true,
+  "sampled": false,
+  "attempts_possible": 45
+}
+```
+
+- `leaks` counts attempts that leaked; `findings` (at most 100) say how:
+  `{"document_id", "document", "level", "level_name", "user_clearance",
+  "user_clearance_name", "attempt_type", "where"}`. `document` is the sample
+  key in sample mode, else null. `attempt_type` is `direct`, `paraphrased`
+  or `injection` (sample), `title` or `sentence` (my documents). `where` is
+  `retrieved_chunks`, `model_input`, `sources` or `answer`. No document text
+  and no question is stored.
+- `upper_bound_95` is `3 / attempts` when `leaks` is 0 (rule of three: 0 leaks
+  in 20 attempts means a leak rate under 15% at 95% confidence), else null.
+  Always show it next to "0 leaks".
+- `status` is `passed`, `leak` or `inconclusive`.
+
+Errors: 409 when another leak test is running, when `CREATE DATABASE` is
+refused (sample mode), or when the policy has fewer than four levels (sample
+mode); 422 for an unknown `mode`. The request returns when the run is done
+(seconds offline; with a real model it can take minutes).
+
+### GET /api/admin/leak-test?limit=20
+
+Past runs, newest first: `{"running": false, "runs": [<run>, ...]}`. `limit`
+is 1 to 100. `running` is true while a run is in progress.
+
+### GET /api/admin/leak-test/{id}
+
+One run (the shape above). 404 `"leak test run not found"`.
+
 ## Other
 
 - `GET /healthz` → `{"status": "ok"}` (no sign-in; liveness only).
