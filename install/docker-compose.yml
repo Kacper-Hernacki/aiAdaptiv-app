@@ -1,0 +1,121 @@
+# aiAdaptiv app: production compose file (released images only, nothing is built).
+#
+#   cp .env.template .env      # fill it in (see docs/install.md)
+#   docker compose up -d       # web UI on http://localhost:3000
+#
+# Profiles (set COMPOSE_PROFILES in .env):
+#   db       the bundled Postgres + pgvector. Leave it out and set
+#            AIADAPTIV_DATABASE_URL to use your own Postgres (needs `vector`).
+#   private  a local model with Ollama (no API keys, nothing leaves the host).
+#   sync     keeps the documents in step with AIADAPTIV_DATA_DIR.
+#
+# The release workflow stamps the version below; AIADAPTIV_VERSION in .env
+# overrides it (that is how you upgrade, see docs/install.md).
+
+name: aiadaptiv
+
+x-app-env: &app-env
+  AIADAPTIV_DATABASE_URL: ${AIADAPTIV_DATABASE_URL:-postgresql+psycopg://aiadaptiv:${POSTGRES_PASSWORD:-}@db:5432/aiadaptiv}
+  AIADAPTIV_SECRET_KEY: ${AIADAPTIV_SECRET_KEY:?set AIADAPTIV_SECRET_KEY in .env}
+  # Defaults to the example policy baked into the image. To use your own,
+  # put it in ./config/aiadaptiv.yaml and set
+  # AIADAPTIV_POLICY_FILE_IN_CONTAINER=/app/config/aiadaptiv.yaml in .env.
+  AIADAPTIV_POLICY_FILE: ${AIADAPTIV_POLICY_FILE_IN_CONTAINER:-/app/aiadaptiv.example.yaml}
+  AIADAPTIV_PUBLIC_URL: ${AIADAPTIV_PUBLIC_URL:-http://localhost:3000}
+
+services:
+  db:
+    image: pgvector/pgvector:${PGVECTOR_TAG:-0.8.0-pg16}
+    profiles: [db]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aiadaptiv
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: aiadaptiv
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiadaptiv -d aiadaptiv"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    image: ghcr.io/kacper-hernacki/aiadaptiv-app:${AIADAPTIV_VERSION:-0.1.0}
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    volumes:
+      - models:/app/cache
+      - ./config:/app/config:ro
+      # `aiadaptiv eval` writes report.md / report.json here.
+      - ./reports:/app/reports
+    depends_on:
+      db:
+        condition: service_healthy
+        # Not required: with an external database the `db` profile is off.
+        required: false
+
+  # Web UI (Next.js). It proxies /api, /login, /auth, /logout and /healthz to
+  # the app (API_URL=http://app:8000 is baked into the image), so the browser
+  # sees one origin. Bound to 127.0.0.1 by default; put a TLS reverse proxy in
+  # front, or set AIADAPTIV_BIND=0.0.0.0, to reach it from other machines.
+  web:
+    image: ghcr.io/kacper-hernacki/aiadaptiv-web:${AIADAPTIV_VERSION:-0.1.0}
+    restart: unless-stopped
+    ports:
+      - "${AIADAPTIV_BIND:-127.0.0.1}:${AIADAPTIV_HTTP_PORT:-3000}:3000"
+    environment:
+      API_URL: http://app:8000
+    depends_on:
+      - app
+
+  # Optional: keeps the documents in step with a folder or mounted share.
+  sync:
+    image: ghcr.io/kacper-hernacki/aiadaptiv-app:${AIADAPTIV_VERSION:-0.1.0}
+    profiles: [sync]
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    volumes:
+      - models:/app/cache
+      - ./config:/app/config:ro
+      - ${AIADAPTIV_DATA_DIR:-./data}:/data:ro
+    command: ["aiadaptiv", "sync", "/data", "--every", "${AIADAPTIV_SYNC_EVERY:-300}"]
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+      app:
+        condition: service_started
+
+  # Private model (profile `private`). The app does not wait for these: until
+  # the model is pulled, questions to the local model fail and are logged.
+  ollama:
+    image: ollama/ollama:${OLLAMA_TAG:-0.12.6}
+    profiles: [private]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One-shot: pulls the default model into the shared volume, then exits.
+  ollama-pull:
+    image: ollama/ollama:${OLLAMA_TAG:-0.12.6}
+    profiles: [private]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${AIADAPTIV_OLLAMA_MODEL:-qwen2.5:1.5b}"]
+    restart: "no"
+
+volumes:
+  pgdata:
+  ollama:
+  models:
