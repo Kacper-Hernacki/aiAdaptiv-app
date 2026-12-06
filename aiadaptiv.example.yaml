@@ -32,4 +32,5 @@ budgets:
 redaction:
   enabled_for_external: true
   enabled_for_internal: false
-  entities: [PERSON, EMAIL_ADDRESS, PHONE_NUMBER, IBAN_CODE, CREDIT_CARD]
+  entities: [PERSON, EMAIL_ADDRESS, PHONE_NUMBER, IBAN_CODE, CREDIT_CARD,
+             PL_PESEL, PL_NIP, PL_IBAN, PL_REGON]   # PL_*: checksum-validated Polish IDs

@@ -69,3 +69,30 @@ clearance, so give admins a matching entry in `users:`.
 - `redaction:` — Presidio removes the listed `entities` from the prompt before
   it reaches a model marked `external: true` (when `enabled_for_external`), and
   optionally before local models (`enabled_for_internal`).
+
+### Polish identifiers
+
+Besides Presidio's built-in entities (`PERSON`, `EMAIL_ADDRESS`,
+`PHONE_NUMBER`, `IBAN_CODE`, `CREDIT_CARD`, …), `redaction.entities` can list
+Polish identifiers. Each is a pattern with a checksum, so a number that only
+looks like one (a phone or order number) is left alone, and no Polish language
+model is needed:
+
+| Entity     | Matches                                                              |
+| ---------- | -------------------------------------------------------------------- |
+| `PL_PESEL` | 11-digit PESEL with a valid check digit and a real, past birth date   |
+| `PL_NIP`   | 10-digit NIP, plain or with dashes/spaces (`123-456-32-18`), optional `PL` |
+| `PL_IBAN`  | `PL` + 26 digits, or the bare 26-digit account number, spaces allowed (mod-97) |
+| `PL_REGON` | 9- or 14-digit REGON, only right after the word "REGON"               |
+
+Presidio's `IBAN_CODE` also catches `PL…` IBANs. When both are listed they are
+merged into one placeholder and counted once; `PL_IBAN` adds the account
+numbers written without `PL`.
+
+A checksum still lets roughly one random number in ten through (one in 97 for
+account numbers), so an occasional order number may be redacted; that errs on
+the safe side.
+
+Polish personal names are not covered: `PERSON` comes from the English spaCy
+model, which misses many Polish names. Detecting them needs a Polish NER model
+and is out of scope for now.
