@@ -292,7 +292,7 @@ Web steps that touch shared files (`web/lib/api.ts`, `web/lib/copy.ts`,
 `web/app/(app)/layout.tsx`) keep the change additive and mention it in the
 report. Put new code in new files where possible.
 
-### Step 9 — Sample company and an honest in-app leak test  · status: pending
+### Step 9 — Sample company and an honest in-app leak test  · status: done (26ca78c)
 Owns:
 - `src/aiadaptiv/leaktest.py`, `src/aiadaptiv/demo.py`, `src/aiadaptiv/routes/demo.py`
 - `tests/test_leaktest.py`, `tests/test_demo.py`
@@ -362,7 +362,7 @@ Additive changes: `app.py` (router), `web/lib/copy.ts`, and the Documents page (
 
 DB tests skip without Postgres; web checks pass.
 
-### Step 10 — One-page PDF report of the leak test  · status: pending
+### Step 10 — One-page PDF report of the leak test  · status: done (a60903c)
 Depends on 9 (the `LeakTestRun` shape). Owns:
 - `src/aiadaptiv/report_pdf.py`
 - `tests/test_report_pdf.py`
@@ -397,7 +397,7 @@ It needs one new dependency: `reportlab` (BSD), added minimally to
 - no document text or canary string is in it;
 - the endpoint is admin-only.
 
-### Step 11 — Polish PII in Presidio  · status: pending
+### Step 11 — Polish PII in Presidio  · status: done (6bbecb6)
 Parallel with 9. Owns:
 - `src/aiadaptiv/redact_pl.py`
 - `tests/test_redact_pl.py`
@@ -425,7 +425,7 @@ Parallel with 9. Owns:
 - placeholder output (`<PL_PESEL>` …) and counts;
 - `aiadaptiv.example.yaml` lists the new entities.
 
-### Step 12 — Polish web UI  · status: pending
+### Step 12 — Polish web UI  · status: done (3a66f83)
 After 9 and 10 are merged (it touches every page's copy). Owns:
 - `web/lib/copy.ts` (adds `pl`)
 - `web/lib/locale.ts`
@@ -444,7 +444,7 @@ After 9 and 10 are merged (it touches every page's copy). Owns:
 - grep finds no hardcoded user-facing strings in `web/app`;
 - web checks pass.
 
-### Step 13 — Distribution: images, compose download, installer  · status: pending, gated
+### Step 13 — Distribution: images, compose download, installer  · status: done (3d837a2)
 Owns:
 - `.github/workflows/images.yml`
 - `install/docker-compose.yml`, `install/.env.template`, `install/install.sh`
@@ -493,7 +493,7 @@ Also: the workflow signs the images and publishes `SHA256SUMS`; shellcheck
 and actionlint pass if installed (say if they were not); `docs/install.md`
 covers both paths, verification, external database, upgrade and uninstall.
 
-### Step 14 — First-run wizard: setup code, sign-in, model and API key  · status: pending, gated
+### Step 14 — First-run wizard: setup code, sign-in, model and API key  · status: done (d83e185)
 (Former steps 11 and 12 merged: they own the same settings files.)
 
 Owns:
@@ -571,7 +571,7 @@ Minimal changes:
 
 Ruff clean; web checks pass.
 
-### Step 15 — Deployment templates and design-partner call to action  · status: pending, gated
+### Step 15 — Deployment templates and design-partner call to action  · status: done (6ae1a84)
 After 13. Owns:
 - `deploy/`: Hetzner/DigitalOcean cloud-init using the step 13 compose file
   and Caddy for HTTPS, and `render.yaml`
@@ -618,3 +618,4 @@ Additive changes to the app layout and `web/lib/copy.ts` (en + pl).
   - Checks: backend 334 passed, 56 skipped (no Postgres), ruff clean; web typecheck, lint, 63 tests, build pass; desktop 32 TS + 14 Rust tests, cargo check pass. Nothing has been run as a full stack yet.
 - 2026-12-06 — owner approved self-serve onboarding: steps 9–13 planned (Phase 2). Not started; the owner's first manual run and eval numbers come before any release.
 - 2026-12-06 — Phase 2 revised after the market-fit review: leak audit first (sample company, honest in-app leak test, one-page PDF report, Polish PII, Polish UI), then distribution/wizard/deploy behind a payment-hypothesis gate (~25 asks over 2 weeks). Former steps 11 and 12 merged into step 14.
+- 2026-12-06 — owner: "implement everything" (gate for 13–15 lifted by the owner). Steps 9–15 built in parallel worktrees, reviewed and merged. Fixed in review: a false positive in my-documents leak detection (the typed question counted as model input); the leak test and sample endpoints now use the effective policy. DB tests run against a throwaway local Postgres 17 + pgvector (no app, Docker or models). Checks on main: backend 650 passed, 3 skipped (spaCy model not installed), ruff clean; web typecheck, lint, 136 tests, build pass. Nothing has been run as a full stack; the payment-hypothesis check (~25 audit asks) is still to do.

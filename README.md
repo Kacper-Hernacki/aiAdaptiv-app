@@ -180,6 +180,19 @@ before the first release:
    web app's URL and register `<public url>/auth/{provider}/callback`.
 7. The desktop app (`cd desktop && pnpm tauri dev`), pointed at
    http://localhost:3000: sign-in and asking work inside the app window.
+8. First-run wizard at http://localhost:3000/setup: the setup code from the
+   logs or `.env` is required, a second claim is refused, and Microsoft or
+   Google sign-in set up in the wizard works.
+9. Documents → "Load sample company", then `/leak-test`: the sample run shows
+   "0 leaks in N attempts" with the upper bound and a passing known-bad
+   control; "My documents" leaves no extra users or log rows; the PDF
+   downloads in English and Polish and fits on one page.
+10. With only an API-key model configured, a question that hits a
+    confidential document is refused and the log shows "did not go to
+    <provider>".
+11. `install/` from a release tag: `SHA256SUMS` and `cosign verify` pass,
+    `install.sh` starts the stack, and a deploy template (`deploy/`) comes up
+    with HTTPS.
 
 ## Status
 
