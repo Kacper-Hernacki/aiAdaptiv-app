@@ -31,6 +31,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from aiadaptiv import redact_pl
 from aiadaptiv.config import Policy
 
 log = logging.getLogger(__name__)
@@ -117,7 +118,10 @@ def _build_analyzer(spacy_model: str) -> Any:
     except OSError as exc:  # spaCy: "Can't find model ..."
         raise RedactionUnavailable(_install_hint(spacy_model)) from exc
     log.info("Presidio analyzer ready (spaCy model %s)", spacy_model)
-    return AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=[LANGUAGE])
+    engine = AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=[LANGUAGE])
+    for recognizer in redact_pl.recognizers(LANGUAGE):  # PL_PESEL, PL_NIP, ... (step 11)
+        engine.registry.add_recognizer(recognizer)
+    return engine
 
 
 def clear_analyzer_cache() -> None:
