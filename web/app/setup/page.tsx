@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { Alert } from "@/components/Alert";
-import { t } from "@/lib/copy";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import type { Copy } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { getMeOrNull, getSetupStatus } from "@/lib/server-api";
 import { initialStep, parseStep } from "@/lib/setup";
 
 import { SetupWizard } from "./SetupWizard";
 
-export const metadata: Metadata = { title: t.setup.title };
+export const generateMetadata = pageMetadata((t) => t.setup.title);
 
 /**
  * First-run wizard. Step 1 claims the installation with the setup code (the
@@ -20,23 +21,35 @@ export const metadata: Metadata = { title: t.setup.title };
 export default function SetupPage({ searchParams }: PageProps<"/setup">) {
   return (
     <main id="main" tabIndex={-1} className="flex flex-1 justify-center px-4 py-10">
-      <section aria-labelledby="setup-title" className="flex w-full max-w-2xl flex-col gap-6">
-        <header>
-          <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
-          <h1 id="setup-title" className="mt-1 text-2xl font-semibold tracking-tight">
-            {t.setup.title}
-          </h1>
-          <p className="mt-2 text-sm text-muted">{t.setup.intro}</p>
-        </header>
-        <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
-          <SetupLoader searchParams={searchParams} />
-        </Suspense>
-      </section>
+      <Suspense fallback={null}>
+        <SetupBody searchParams={searchParams} />
+      </Suspense>
     </main>
   );
 }
 
-async function SetupLoader({ searchParams }: { searchParams: PageProps<"/setup">["searchParams"] }) {
+async function SetupBody({ searchParams }: { searchParams: PageProps<"/setup">["searchParams"] }) {
+  const t = await getCopy();
+  return (
+    <section aria-labelledby="setup-title" className="flex w-full max-w-2xl flex-col gap-6">
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
+          <LanguageSwitch />
+        </div>
+        <h1 id="setup-title" className="mt-1 text-2xl font-semibold tracking-tight">
+          {t.setup.title}
+        </h1>
+        <p className="mt-2 text-sm text-muted">{t.setup.intro}</p>
+      </header>
+      <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
+        <SetupLoader searchParams={searchParams} t={t} />
+      </Suspense>
+    </section>
+  );
+}
+
+async function SetupLoader({ searchParams, t }: { searchParams: PageProps<"/setup">["searchParams"]; t: Copy }) {
   const requested = parseStep((await searchParams).step);
   const [status, me] = await Promise.all([getSetupStatus(), getMeOrNull().catch(() => null)]);
   if (!status) return <Alert tone="error">{t.errors.backendDown}</Alert>;

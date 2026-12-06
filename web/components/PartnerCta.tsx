@@ -1,4 +1,4 @@
-import { t } from "@/lib/copy";
+import { getCopy } from "@/lib/locale";
 import { partnerUrl, shouldShowPartnerCta } from "@/lib/partner";
 import { getMeOrNull } from "@/lib/server-api";
 
@@ -13,5 +13,6 @@ export async function PartnerCta() {
   const me = await getMeOrNull().catch(() => null);
   // Admin check here; the dismissal is checked in the browser.
   if (!shouldShowPartnerCta(me, false)) return null;
+  const t = await getCopy();
   return <PartnerCtaBanner href={partnerUrl()} copy={t.partner} />;
 }

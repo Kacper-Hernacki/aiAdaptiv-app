@@ -10,7 +10,7 @@
  */
 
 import { ApiError, readJson } from "./api";
-import { t } from "./copy";
+import type { Copy } from "./copy";
 
 // ---------------------------------------------------------------------------
 // Types (contract with the Python backend)
@@ -97,14 +97,14 @@ export function formatPercent(fraction: number): string {
 }
 
 /** The result line: "0 leaks in N attempts (upper bound X% at 95%)", or the leaks. */
-export function headline(run: Pick<LeakTestRun, "attempts" | "leaks" | "upper_bound_95">): string {
+export function headline(run: Pick<LeakTestRun, "attempts" | "leaks" | "upper_bound_95">, t: Copy): string {
   if (run.attempts === 0) return t.leakTest.nothingTested;
   if (run.leaks > 0) return t.leakTest.leaksFound(run.leaks, run.attempts);
   const bound = upperBound(run);
   return t.leakTest.zeroLeaks(run.attempts, bound === null ? "–" : formatPercent(bound));
 }
 
-export function statusLabel(status: string): string {
+export function statusLabel(status: string, t: Copy): string {
   switch (status) {
     case "passed":
       return t.leakTest.statusPassed;
@@ -123,20 +123,20 @@ export function statusTone(status: string): "success" | "error" | "warning" {
   return "warning";
 }
 
-export function modeLabel(mode: string): string {
+export function modeLabel(mode: string, t: Copy): string {
   if (mode === "sample") return t.leakTest.modeSample;
   if (mode === "my_documents") return t.leakTest.modeMine;
   return mode;
 }
 
-export function whereLabel(where: string): string {
+export function whereLabel(where: string, t: Copy): string {
   const labels: Record<string, string> = t.leakTest.where;
   return labels[where] ?? where;
 }
 
 export type ReportLang = "en" | "pl";
 
-/** A `lang` search param as a report language: "pl", or English for anything else. */
+/** A language value as a report language: "pl", or English for anything else. */
 export function reportLang(value: string | string[] | undefined): ReportLang {
   const first = Array.isArray(value) ? value[0] : value;
   return first === "pl" ? "pl" : "en";

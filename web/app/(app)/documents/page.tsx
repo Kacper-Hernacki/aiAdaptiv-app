@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -6,16 +5,26 @@ import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { LevelBadge } from "@/components/LevelBadge";
 import { UploadForm } from "@/components/UploadForm";
 import { formatDate } from "@/lib/api";
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { getLevels, getSampleStatus, listDocuments, requireMe } from "@/lib/server-api";
 
 import { SampleCard } from "../leak-test/_components/SampleCard";
 
-export const metadata: Metadata = { title: t.documents.title };
+export const generateMetadata = pageMetadata((t) => t.documents.title);
 
 const PATH = "/documents";
 
 export default function DocumentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DocumentsBody />
+    </Suspense>
+  );
+}
+
+async function DocumentsBody() {
+  const t = await getCopy();
   return (
     <section aria-labelledby="documents-title" className="flex flex-col gap-6">
       <header>
@@ -25,13 +34,13 @@ export default function DocumentsPage() {
         <p className="mt-1 text-sm text-muted">{t.documents.intro}</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
-        <DocumentsLoader />
+        <DocumentsLoader t={t} />
       </Suspense>
     </section>
   );
 }
 
-async function DocumentsLoader() {
+async function DocumentsLoader({ t }: { t: Copy }) {
   const me = await requireMe(PATH);
   const [documents, levels, sample] = await Promise.all([
     listDocuments(PATH),

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -6,12 +5,22 @@ import { Suspense } from "react";
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { LevelBadge } from "@/components/LevelBadge";
 import { formatDate } from "@/lib/api";
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { getDocument, requireMe } from "@/lib/server-api";
 
-export const metadata: Metadata = { title: t.documents.title };
+export const generateMetadata = pageMetadata((t) => t.documents.title);
 
 export default function DocumentPage({ params }: PageProps<"/documents/[id]">) {
+  return (
+    <Suspense fallback={null}>
+      <DocumentBody params={params} />
+    </Suspense>
+  );
+}
+
+async function DocumentBody({ params }: { params: Promise<{ id: string }> }) {
+  const t = await getCopy();
   return (
     <article className="flex flex-col gap-6">
       <p className="text-sm">
@@ -20,13 +29,13 @@ export default function DocumentPage({ params }: PageProps<"/documents/[id]">) {
         </Link>
       </p>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
-        <DocumentLoader params={params} />
+        <DocumentLoader params={params} t={t} />
       </Suspense>
     </article>
   );
 }
 
-async function DocumentLoader({ params }: { params: Promise<{ id: string }> }) {
+async function DocumentLoader({ params, t }: { params: Promise<{ id: string }>; t: Copy }) {
   const { id: raw } = await params;
   const id = Number(raw);
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(id)) notFound();

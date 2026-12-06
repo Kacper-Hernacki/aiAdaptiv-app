@@ -32,5 +32,12 @@ provider setup.
 - `lib/api.ts`: API types, errors and browser calls (change here when the
   contract changes). `lib/server-api.ts`: server-side calls with the cookie
   forwarded. `lib/next-param.ts`: the `next` redirect helper.
-- `lib/copy.ts`: all English copy (add other languages here).
+- `lib/copy.ts`: all user-facing copy, `en` and `pl` (same shape, checked by
+  `tests/copy.test.ts`, which also fails on hardcoded strings in `app/` and
+  `components/`). `lib/locale.ts`: the request's language (`lang` cookie, then
+  `Accept-Language`, then English) and `getCopy()` for server components.
+  Client components call `useCopy()` (`components/LocaleProvider.tsx`); only
+  the locale string is passed from the server. The EN / PL switch
+  (`components/LanguageSwitch.tsx`) sets the `lang` cookie and refreshes; the
+  leak-test PDF follows the UI language.
 - `app/`: `/signin`, `/` (ask), `/documents`, `/documents/[id]`, `/log`.

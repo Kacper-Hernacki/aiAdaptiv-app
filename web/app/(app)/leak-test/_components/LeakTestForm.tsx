@@ -4,14 +4,15 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import { Alert } from "@/components/Alert";
+import { useCopy } from "@/components/LocaleProvider";
 import { ApiError, errorMessage } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { runLeakTest, type LeakTestMode } from "@/lib/demo";
 import { signinPath } from "@/lib/next-param";
 
 /** Mode switch, real-model opt-in and the run button. The result is stored by
  * the backend; refreshing the page shows it as the latest run. */
 export function LeakTestForm({ running }: { running: boolean }) {
+  const t = useCopy();
   const router = useRouter();
   const id = useId();
   const [mode, setMode] = useState<LeakTestMode>("sample");
@@ -31,7 +32,7 @@ export function LeakTestForm({ running }: { running: boolean }) {
         window.location.assign(signinPath("/leak-test"));
         return;
       }
-      setError(errorMessage(err));
+      setError(errorMessage(err, t));
     } finally {
       setPending(false);
     }

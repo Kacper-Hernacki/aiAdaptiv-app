@@ -6,14 +6,15 @@ import { useId, useState } from "react";
 
 import { Alert } from "@/components/Alert";
 import { LevelBadge } from "@/components/LevelBadge";
+import { useCopy } from "@/components/LocaleProvider";
 import { ApiError, errorMessage } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { loadSample, removeSample, type SampleStatus } from "@/lib/demo";
 import { signinPath } from "@/lib/next-param";
 
 /** Documents page card (admins): load the sample company, or, once loaded,
  * questions to try as different users, removal and a link to the leak test. */
 export function SampleCard({ status }: { status: SampleStatus }) {
+  const t = useCopy();
   const router = useRouter();
   const id = useId();
   const [pending, setPending] = useState<"load" | "remove" | null>(null);
@@ -36,7 +37,7 @@ export function SampleCard({ status }: { status: SampleStatus }) {
         window.location.assign(signinPath("/documents"));
         return;
       }
-      setMessage({ tone: "error", text: errorMessage(error) });
+      setMessage({ tone: "error", text: errorMessage(error, t) });
     } finally {
       setPending(null);
     }

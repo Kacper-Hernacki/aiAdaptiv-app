@@ -3,7 +3,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError, errorMessage } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { signinPath } from "@/lib/next-param";
 import {
   type AdminSettings,
@@ -24,6 +23,7 @@ import {
 } from "@/lib/setup";
 
 import { Alert } from "./Alert";
+import { useCopy } from "./LocaleProvider";
 
 /**
  * The admin settings forms, shared by the first-run wizard (/setup) and the
@@ -45,6 +45,7 @@ type FormProps = {
 };
 
 function useSave(returnTo: string) {
+  const t = useCopy();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
@@ -60,7 +61,7 @@ function useSave(returnTo: string) {
         window.location.assign(signinPath(returnTo));
         return null;
       }
-      setStatus({ tone: "error", text: errorMessage(error) });
+      setStatus({ tone: "error", text: errorMessage(error, t) });
       return null;
     } finally {
       setPending(false);
@@ -71,6 +72,7 @@ function useSave(returnTo: string) {
 }
 
 function Footer({ pending, label, status, actions }: { pending: boolean; label: string; status: Status; actions?: ReactNode }) {
+  const t = useCopy();
   return (
     <div className="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-center">
       <button type="submit" className="btn btn-primary" disabled={pending}>
@@ -86,6 +88,7 @@ function Footer({ pending, label, status, actions }: { pending: boolean; label: 
 // Sign-in
 
 export function SignInForm({ settings, onSaved, returnTo, submitLabel, actions, testReturnTo }: FormProps & { testReturnTo: string }) {
+  const t = useCopy();
   const id = useId();
   const providers = settings.sign_in.providers;
   const initial = SIGN_IN_PROVIDERS.find((p) => providers[p].source === "app") ?? "microsoft";
@@ -246,6 +249,7 @@ export function SignInForm({ settings, onSaved, returnTo, submitLabel, actions, 
 // Company domains
 
 export function DomainsForm({ settings, onSaved, returnTo, submitLabel, actions }: FormProps) {
+  const t = useCopy();
   const id = useId();
   const levels = settings.levels;
   const [rows, setRows] = useState<DomainRow[]>(() => {
@@ -288,7 +292,7 @@ export function DomainsForm({ settings, onSaved, returnTo, submitLabel, actions 
                 <input
                   id={`${id}-domain-${index}`}
                   value={row.domain}
-                  placeholder="example.com"
+                  placeholder={t.settings.domainPlaceholder}
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(e) => update(index, { domain: e.target.value })}
@@ -341,6 +345,7 @@ export function DomainsForm({ settings, onSaved, returnTo, submitLabel, actions 
 // Budgets
 
 export function BudgetsForm({ settings, onSaved, returnTo, submitLabel, actions }: FormProps) {
+  const t = useCopy();
   const id = useId();
   const { pending, status, run } = useSave(returnTo);
 
@@ -402,6 +407,7 @@ export function BudgetsForm({ settings, onSaved, returnTo, submitLabel, actions 
 // Models
 
 export function ModelsForm({ settings, onSaved, returnTo, submitLabel, actions }: FormProps) {
+  const t = useCopy();
   const id = useId();
   const [usePrivate, setUsePrivate] = useState(settings.private_model);
   const [useFast, setUseFast] = useState(settings.fast !== null);
@@ -430,7 +436,7 @@ export function ModelsForm({ settings, onSaved, returnTo, submitLabel, actions }
           : { tone: "error", text: t.settings.keyFailed(result.detail) },
       );
     } catch (error) {
-      setKeyStatus({ tone: "error", text: errorMessage(error) });
+      setKeyStatus({ tone: "error", text: errorMessage(error, t) });
     } finally {
       setTesting(false);
     }

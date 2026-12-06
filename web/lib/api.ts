@@ -9,7 +9,7 @@
  * is a security check; the UI only hides what a user cannot use.
  */
 
-import { t } from "./copy";
+import type { Copy } from "./copy";
 
 // ---------------------------------------------------------------------------
 // Types (contract with the Python backend)
@@ -243,7 +243,7 @@ export async function readJson<T>(res: Response): Promise<T> {
  * wording; for 400/403/413/415/422 the backend's `detail` is more specific
  * (e.g. "cannot upload a document above your own clearance"), so it wins.
  */
-export function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown, t: Copy): string {
   if (!(error instanceof ApiError)) return t.errors.network;
   const withLog = (text: string) => (error.logId ? `${text} (${t.ask.logRef(error.logId)})` : text);
   // Not sent to an external model: the backend's message names the provider.

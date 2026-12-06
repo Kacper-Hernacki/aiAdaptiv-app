@@ -1,7 +1,5 @@
 import Link from "next/link";
 
-import { t } from "@/lib/copy";
-
 export type NavItem = { href: string; label: string };
 
 function isActive(pathname: string | undefined, href: string): boolean {
@@ -10,9 +8,9 @@ function isActive(pathname: string | undefined, href: string): boolean {
 }
 
 /** The nav markup. Without `pathname` (the prerendered shell) nothing is marked current. */
-export function NavList({ items, pathname }: { items: NavItem[]; pathname?: string }) {
+export function NavList({ label, items, pathname }: { label: string; items: NavItem[]; pathname?: string }) {
   return (
-    <nav aria-label={t.nav.label}>
+    <nav aria-label={label}>
       <ul className="flex items-center gap-1 text-sm">
         {items.map((item) => {
           const active = isActive(pathname, item.href);

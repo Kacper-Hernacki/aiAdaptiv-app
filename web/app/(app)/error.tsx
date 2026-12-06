@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 
-import { t } from "@/lib/copy";
+import { useCopy } from "@/components/LocaleProvider";
 
 export default function AppError({ error, retry }: { error: unknown; retry: () => void }) {
+  const t = useCopy();
   useEffect(() => {
     console.error(error);
   }, [error]);

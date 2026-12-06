@@ -1,33 +1,46 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Alert } from "@/components/Alert";
 import { DevSigninForm } from "@/components/DevSigninForm";
-import { t } from "@/lib/copy";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import type { Copy } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { providerLoginHref, safeNext } from "@/lib/next-param";
 import { getSetupStatus, getSigninState } from "@/lib/server-api";
 
-export const metadata: Metadata = { title: t.signin.title };
+export const generateMetadata = pageMetadata((t) => t.signin.title);
 
 export default function SigninPage({ searchParams }: PageProps<"/signin">) {
   return (
     <main id="main" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12">
-      <section aria-labelledby="signin-title" className="card w-full max-w-sm">
-        <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
-        <h1 id="signin-title" className="mt-1 text-2xl font-semibold tracking-tight">
-          {t.signin.title}
-        </h1>
-        <p className="mt-2 text-sm text-muted">{t.signin.intro}</p>
-        <Suspense fallback={<p className="mt-6 text-sm text-muted">{t.loading}</p>}>
-          <SigninOptions searchParams={searchParams} />
-        </Suspense>
-      </section>
+      <Suspense fallback={null}>
+        <SigninBody searchParams={searchParams} />
+      </Suspense>
     </main>
   );
 }
 
-async function SigninOptions({ searchParams }: { searchParams: PageProps<"/signin">["searchParams"] }) {
+async function SigninBody({ searchParams }: { searchParams: PageProps<"/signin">["searchParams"] }) {
+  const t = await getCopy();
+  return (
+    <section aria-labelledby="signin-title" className="card w-full max-w-sm">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
+        <LanguageSwitch />
+      </div>
+      <h1 id="signin-title" className="mt-1 text-2xl font-semibold tracking-tight">
+        {t.signin.title}
+      </h1>
+      <p className="mt-2 text-sm text-muted">{t.signin.intro}</p>
+      <Suspense fallback={<p className="mt-6 text-sm text-muted">{t.loading}</p>}>
+        <SigninOptions searchParams={searchParams} t={t} />
+      </Suspense>
+    </section>
+  );
+}
+
+async function SigninOptions({ searchParams, t }: { searchParams: PageProps<"/signin">["searchParams"]; t: Copy }) {
   const next = safeNext((await searchParams).next);
   const [{ me, providers: options }, setup] = await Promise.all([getSigninState(), getSetupStatus()]);
   if (me) redirect(next);
@@ -75,7 +88,7 @@ async function SigninOptions({ searchParams }: { searchParams: PageProps<"/signi
       ) : options.dev_login ? null : (
         <Alert tone="error">{t.signin.noProviders}</Alert>
       )}
-      {options.dev_login ? <DevSigninForm next={next} /> : null}
+      {options.dev_login ? <DevSigninForm next={next} t={t} /> : null}
     </div>
   );
 }

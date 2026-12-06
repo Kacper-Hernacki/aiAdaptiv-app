@@ -1,13 +1,21 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AskChat } from "@/components/AskChat";
-import { t } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { getModels, requireMe } from "@/lib/server-api";
 
-export const metadata: Metadata = { title: t.ask.title };
+export const generateMetadata = pageMetadata((t) => t.ask.title);
 
 export default function AskPage() {
+  return (
+    <Suspense fallback={null}>
+      <AskBody />
+    </Suspense>
+  );
+}
+
+async function AskBody() {
+  const t = await getCopy();
   return (
     <section aria-labelledby="ask-title" className="flex flex-col gap-6">
       <header>

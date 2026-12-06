@@ -207,7 +207,7 @@ describe("display", () => {
     const detail =
       "This question touches confidential documents, and no private model is configured, so it was not sent to OpenAI.";
     const error = new ApiError(409, detail, 12, { detail, status: "withheld", log_id: 12 });
-    expect(errorMessage(error)).toBe(`${detail} (Log #12)`);
+    expect(errorMessage(error, en)).toBe(`${detail} (Log #12)`);
   });
 
   it("has copy for every wizard step", () => {

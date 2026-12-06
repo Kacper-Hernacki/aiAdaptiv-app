@@ -1,4 +1,4 @@
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
 import { safeNext } from "@/lib/next-param";
 
 /**
@@ -6,7 +6,7 @@ import { safeNext } from "@/lib/next-param";
  * post to the backend's /login/dev; it signs in and answers 303 to `next`
  * (a bad email gets the backend's own login page with the error).
  */
-export function DevSigninForm({ next }: { next: string }) {
+export function DevSigninForm({ next, t }: { next: string; t: Copy }) {
   const id = "dev-signin";
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3 border-t border-border pt-5">

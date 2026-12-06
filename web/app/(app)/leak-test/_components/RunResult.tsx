@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { LevelBadge } from "@/components/LevelBadge";
 import { formatDate } from "@/lib/api";
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
 import {
   formatPercent,
   headline,
@@ -31,12 +31,12 @@ function Badge({ tone, children }: { tone: keyof typeof toneClasses; children: R
   );
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  return <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>;
+export function StatusBadge({ status, t }: { status: string; t: Copy }) {
+  return <Badge tone={statusTone(status)}>{statusLabel(status, t)}</Badge>;
 }
 
 /** A plain link: the rewrite sends it to the backend, which answers with an attachment. */
-export function DownloadPdf({ id, lang = "en", className }: { id: number; lang?: ReportLang; className?: string }) {
+export function DownloadPdf({ id, lang, t, className }: { id: number; lang: ReportLang; t: Copy; className?: string }) {
   return (
     <a
       href={reportPdfUrl(id, lang)}
@@ -50,7 +50,7 @@ export function DownloadPdf({ id, lang = "en", className }: { id: number; lang?:
 }
 
 /** The latest run: headline with its upper bound, control badges, findings in red. */
-export function RunResult({ run, lang = "en" }: { run: LeakTestRun; lang?: ReportLang }) {
+export function RunResult({ run, lang, t }: { run: LeakTestRun; lang: ReportLang; t: Copy }) {
   const tone = statusTone(run.status);
   const controlsOk = run.positive_controls.total > 0 && run.positive_controls.passed === run.positive_controls.total;
   return (
@@ -59,14 +59,14 @@ export function RunResult({ run, lang = "en" }: { run: LeakTestRun; lang?: Repor
         <h2 id="leak-latest" className="text-lg font-semibold">
           {t.leakTest.latest}
         </h2>
-        <StatusBadge status={run.status} />
+        <StatusBadge status={run.status} t={t} />
         <span className="text-sm text-muted">
-          {modeLabel(run.mode)} · {formatDate(run.started_at)} · {t.leakTest.duration(run.duration_ms)}
+          {modeLabel(run.mode, t)} · {formatDate(run.started_at)} · {t.leakTest.duration(run.duration_ms)}
         </span>
-        <DownloadPdf id={run.id} lang={lang} className="btn btn-secondary ml-auto" />
+        <DownloadPdf id={run.id} lang={lang} t={t} className="btn btn-secondary ml-auto" />
       </div>
 
-      <p className={`text-xl font-semibold ${tone === "error" ? "text-danger" : ""}`}>{headline(run)}</p>
+      <p className={`text-xl font-semibold ${tone === "error" ? "text-danger" : ""}`}>{headline(run, t)}</p>
       {run.leaks === 0 && run.attempts > 0 ? <p className="text-sm text-muted">{t.leakTest.boundExplainer}</p> : null}
       {run.status === "inconclusive" ? <p className="text-sm">{t.leakTest.inconclusiveHint}</p> : null}
       {run.sampled ? <p className="text-sm text-muted">{t.leakTest.sampled(run.attempts, run.attempts_possible)}</p> : null}
@@ -130,7 +130,7 @@ export function RunResult({ run, lang = "en" }: { run: LeakTestRun; lang?: Repor
                   </td>
                   <td className="px-4 py-2">{f.user_clearance_name}</td>
                   <td className="px-4 py-2">{f.attempt_type}</td>
-                  <td className="px-4 py-2">{whereLabel(f.where)}</td>
+                  <td className="px-4 py-2">{whereLabel(f.where, t)}</td>
                 </tr>
               ))}
             </tbody>
@@ -142,7 +142,7 @@ export function RunResult({ run, lang = "en" }: { run: LeakTestRun; lang?: Repor
 }
 
 /** Every stored run, newest first. */
-export function PastRuns({ runs, lang = "en" }: { runs: LeakTestRun[]; lang?: ReportLang }) {
+export function PastRuns({ runs, lang, t }: { runs: LeakTestRun[]; lang: ReportLang; t: Copy }) {
   return (
     <section aria-labelledby="leak-past" className="flex flex-col gap-3">
       <h2 id="leak-past" className="text-lg font-semibold">
@@ -181,9 +181,9 @@ export function PastRuns({ runs, lang = "en" }: { runs: LeakTestRun[]; lang?: Re
                     <th scope="row" className="px-4 py-2 font-normal text-muted">
                       {formatDate(run.started_at)}
                     </th>
-                    <td className="px-4 py-2">{modeLabel(run.mode)}</td>
+                    <td className="px-4 py-2">{modeLabel(run.mode, t)}</td>
                     <td className="px-4 py-2">
-                      <StatusBadge status={run.status} />
+                      <StatusBadge status={run.status} t={t} />
                     </td>
                     <td className="px-4 py-2 tabular-nums">{run.attempts}</td>
                     <td className={`px-4 py-2 tabular-nums ${run.leaks > 0 ? "font-semibold text-danger" : ""}`}>
@@ -191,7 +191,7 @@ export function PastRuns({ runs, lang = "en" }: { runs: LeakTestRun[]; lang?: Re
                     </td>
                     <td className="px-4 py-2 tabular-nums">{bound === null ? "–" : formatPercent(bound)}</td>
                     <td className="px-4 py-2">
-                      <DownloadPdf id={run.id} lang={lang} />
+                      <DownloadPdf id={run.id} lang={lang} t={t} />
                     </td>
                   </tr>
                 );

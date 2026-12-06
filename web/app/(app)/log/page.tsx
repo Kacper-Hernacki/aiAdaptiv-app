@@ -1,17 +1,26 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { Alert } from "@/components/Alert";
 import { formatCost, formatDate } from "@/lib/api";
-import { t } from "@/lib/copy";
+import type { Copy } from "@/lib/copy";
+import { getCopy, pageMetadata } from "@/lib/locale";
 import { getLog, requireMe } from "@/lib/server-api";
 import { withheldProvider } from "@/lib/setup";
 
-export const metadata: Metadata = { title: t.log.title };
+export const generateMetadata = pageMetadata((t) => t.log.title);
 
 const PATH = "/log";
 
 export default function LogPage() {
+  return (
+    <Suspense fallback={null}>
+      <LogBody />
+    </Suspense>
+  );
+}
+
+async function LogBody() {
+  const t = await getCopy();
   return (
     <section aria-labelledby="log-title" className="flex flex-col gap-6">
       <header>
@@ -21,13 +30,13 @@ export default function LogPage() {
         <p className="mt-1 text-sm text-muted">{t.log.intro}</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
-        <LogLoader />
+        <LogLoader t={t} />
       </Suspense>
     </section>
   );
 }
 
-async function LogLoader() {
+async function LogLoader({ t }: { t: Copy }) {
   const me = await requireMe(PATH);
   // Hiding only; the backend answers 403 to non-admins regardless.
   if (!me.is_admin) return <Alert tone="error">{t.log.adminOnly}</Alert>;
@@ -102,11 +111,11 @@ async function LogLoader() {
                       ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
                     }`}
                   >
-                    {notSentTo ? t.log.didNotGoTo(notSentTo) : row.status}
+                    {notSentTo ? t.log.didNotGoTo(notSentTo) : (t.log.statuses[row.status] ?? row.status)}
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted">
-                  {row.latency_ms != null ? `${row.latency_ms} ms` : "–"}
+                  {row.latency_ms != null ? t.log.latency(row.latency_ms) : "–"}
                 </td>
               </tr>
             );

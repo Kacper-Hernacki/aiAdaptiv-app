@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { ApiError, ask, errorMessage, formatCost, type AskResponse, type ModelInfo } from "@/lib/api";
-import { t } from "@/lib/copy";
 import { signinPath } from "@/lib/next-param";
 
 import { Alert } from "./Alert";
 import { LevelBadge } from "./LevelBadge";
+import { useCopy } from "./LocaleProvider";
 
 type Turn = {
   id: number;
@@ -21,6 +21,7 @@ type Turn = {
 const MAX_QUESTION = 4000;
 
 export function AskChat({ models }: { models: ModelInfo[] }) {
+  const t = useCopy();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   // The backend marks one model as the default; start with it selected.
@@ -49,7 +50,7 @@ export function AskChat({ models }: { models: ModelInfo[] }) {
         window.location.assign(signinPath("/"));
         return;
       }
-      setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: errorMessage(error) } : turn)));
+      setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: errorMessage(error, t) } : turn)));
     } finally {
       setPending(false);
     }
@@ -157,6 +158,7 @@ export function AskChat({ models }: { models: ModelInfo[] }) {
 }
 
 function AnswerCard({ answer }: { answer: AskResponse }) {
+  const t = useCopy();
   return (
     <article className="card flex flex-col gap-4">
       <h2 className="sr-only">{t.ask.assistant}</h2>
