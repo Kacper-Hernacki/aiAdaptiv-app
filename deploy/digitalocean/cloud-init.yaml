@@ -1,0 +1,180 @@
+#cloud-config
+# aiAdaptiv app on DigitalOcean: Ubuntu 24.04, Docker, the release compose
+# file (verified against SHA256SUMS) and Caddy for automatic HTTPS.
+#
+# 1. Edit /etc/aiadaptiv/deploy.env below (domain, version, profiles).
+# 2. Create the Droplet in an EU region (fra1 Frankfurt):
+#      doctl compute droplet create aiadaptiv --image ubuntu-24-04-x64 \
+#        --region fra1 --size <size> --ssh-keys <key id> \
+#        --user-data-file deploy/digitalocean/cloud-init.yaml
+# 3. Point the domain's DNS at the Droplet, allow 22/80/443 in the firewall.
+# docs/deploy.md has the full walkthrough. Do not put secrets in this file:
+# user data can be read from inside the Droplet. Secrets are generated on it.
+
+package_update: true
+package_upgrade: true
+
+# Docker Engine and the Compose v2 plugin from Docker's own apt repository
+# (signed; key fingerprint 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88).
+apt:
+  sources:
+    docker.list:
+      source: "deb [signed-by=$KEY_FILE] https://download.docker.com/linux/ubuntu $RELEASE stable"
+      keyid: 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+
+packages:
+  - ca-certificates
+  - curl
+  - openssl
+  - ufw
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-compose-plugin
+
+write_files:
+  # EDIT these before creating the server.
+  - path: /etc/aiadaptiv/deploy.env
+    permissions: "0600"
+    content: |
+      # The domain users open; its DNS record must point at this server.
+      AIADAPTIV_DOMAIN=kb.example.com
+      # Release to install (pinned; see the GitHub releases page).
+      AIADAPTIV_VERSION=0.1.0
+      # db,private = bundled Postgres + private local model (Ollama, 8 GB RAM
+      # recommended); db = bundled Postgres + a hosted model with an API key.
+      COMPOSE_PROFILES=db,private
+  - path: /opt/aiadaptiv/Caddyfile
+    permissions: "0644"
+    content: |
+      # Caddy in front of the aiAdaptiv web UI (deploy/caddy/docker-compose.caddy.yml).
+      # The site address is AIADAPTIV_PUBLIC_URL from .env (e.g. https://kb.example.com).
+      # Caddy gets and renews the TLS certificate itself; the DNS A/AAAA record must
+      # point at this server and ports 80 and 443 must be open.
+      {$AIADAPTIV_PUBLIC_URL} {
+      	reverse_proxy web:3000
+      }
+  - path: /opt/aiadaptiv/docker-compose.caddy.yml
+    permissions: "0644"
+    content: |
+      # Adds Caddy (automatic HTTPS) in front of the web UI of install/docker-compose.yml.
+      # Put this file and the Caddyfile next to docker-compose.yml and set in .env:
+      #   COMPOSE_FILE=docker-compose.yml:docker-compose.caddy.yml
+      #   AIADAPTIV_PUBLIC_URL=https://kb.example.com
+      # The web service stays bound to 127.0.0.1 (AIADAPTIV_BIND); Caddy reaches it
+      # over the compose network as web:3000. Only Caddy listens on 80 and 443.
+      services:
+        caddy:
+          image: caddy:2.10
+          restart: unless-stopped
+          ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+          environment:
+            AIADAPTIV_PUBLIC_URL: ${AIADAPTIV_PUBLIC_URL:?set AIADAPTIV_PUBLIC_URL in .env}
+          volumes:
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy_data:/data
+            - caddy_config:/config
+          depends_on:
+            - web
+
+      volumes:
+        caddy_data:
+        caddy_config:
+  - path: /usr/local/sbin/aiadaptiv-bootstrap
+    permissions: "0700"
+    content: |
+      #!/bin/sh
+      # aiAdaptiv app, first boot: download one pinned release, verify it against
+      # SHA256SUMS (like install.sh), write .env with new secrets (never replaces an
+      # existing one) and start the stack with Caddy in front. Safe to run again.
+      set -eu
+
+      DIR=/opt/aiadaptiv
+      REPO=Kacper-Hernacki/aiAdaptiv-app
+
+      die() { printf 'aiadaptiv-bootstrap: %s\n' "$*" >&2; exit 1; }
+
+      # shellcheck disable=SC1091
+      . /etc/aiadaptiv/deploy.env
+
+      case "${AIADAPTIV_DOMAIN:-}" in
+          ""|kb.example.com) die "set AIADAPTIV_DOMAIN in /etc/aiadaptiv/deploy.env, then run $0" ;;
+          *[!A-Za-z0-9.-]*) die "invalid domain: $AIADAPTIV_DOMAIN" ;;
+      esac
+      case "${AIADAPTIV_VERSION:-}" in
+          *[!0-9A-Za-z.+-]*|"") die "invalid version: ${AIADAPTIV_VERSION:-}" ;;
+      esac
+      case "${COMPOSE_PROFILES:-}" in
+          *[!a-z,]*) die "invalid COMPOSE_PROFILES: $COMPOSE_PROFILES" ;;
+      esac
+
+      BASE_URL="https://github.com/$REPO/releases/download/v$AIADAPTIV_VERSION"
+      TMP_DIR=$(mktemp -d)
+      trap 'rm -rf "$TMP_DIR"' EXIT
+
+      for f in SHA256SUMS docker-compose.yml .env.template; do
+          curl -fsSL --retry 5 --retry-delay 3 -o "$TMP_DIR/$f" "$BASE_URL/$f"
+      done
+
+      grep -E '^[0-9a-f]{64}  (docker-compose\.yml|\.env\.template)$' "$TMP_DIR/SHA256SUMS" \
+          > "$TMP_DIR/SHA256SUMS.needed" || true
+      [ "$(wc -l < "$TMP_DIR/SHA256SUMS.needed" | tr -d ' ')" -eq 2 ] \
+          || die "SHA256SUMS does not list docker-compose.yml and .env.template"
+      (cd "$TMP_DIR" && sha256sum -c SHA256SUMS.needed) \
+          || die "checksum mismatch: the download is corrupt or was tampered with; nothing was installed"
+
+      mkdir -p "$DIR/config" "$DIR/reports" "$DIR/data"
+      # The app container runs as uid 1000 and writes eval reports here.
+      chown 1000:1000 "$DIR/reports"
+      install -m 644 "$TMP_DIR/docker-compose.yml" "$DIR/docker-compose.yml"
+      install -m 644 "$TMP_DIR/.env.template" "$DIR/.env.template"
+
+      # Set KEY=VALUE in an env file (replaces the existing KEY= line).
+      set_env() {
+          awk -v k="$2" -v v="$3" '
+              BEGIN { done = 0 }
+              index($0, k "=") == 1 { print k "=" v; done = 1; next }
+              { print }
+              END { if (!done) print k "=" v }
+          ' "$1" > "$1.tmp"
+          mv "$1.tmp" "$1"
+      }
+
+      ENV_FILE="$DIR/.env"
+      if [ -e "$ENV_FILE" ]; then
+          echo "Keeping the existing $ENV_FILE (not changed)."
+      else
+          umask 077
+          cp "$DIR/.env.template" "$ENV_FILE.new"
+          chmod 600 "$ENV_FILE.new"
+          set_env "$ENV_FILE.new" AIADAPTIV_VERSION "$AIADAPTIV_VERSION"
+          set_env "$ENV_FILE.new" COMPOSE_PROFILES "${COMPOSE_PROFILES:-db,private}"
+          set_env "$ENV_FILE.new" COMPOSE_FILE "docker-compose.yml:docker-compose.caddy.yml"
+          set_env "$ENV_FILE.new" AIADAPTIV_SECRET_KEY "$(openssl rand -hex 32)"
+          set_env "$ENV_FILE.new" AIADAPTIV_SETUP_TOKEN "$(openssl rand -hex 16)"
+          set_env "$ENV_FILE.new" POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+          set_env "$ENV_FILE.new" AIADAPTIV_AUTH_MODE oidc
+          set_env "$ENV_FILE.new" AIADAPTIV_PUBLIC_URL "https://$AIADAPTIV_DOMAIN"
+          set_env "$ENV_FILE.new" AIADAPTIV_COOKIE_SECURE true
+          set_env "$ENV_FILE.new" AIADAPTIV_BIND 127.0.0.1
+          mv "$ENV_FILE.new" "$ENV_FILE"
+          echo "Created $ENV_FILE with new secrets (mode 600)."
+      fi
+
+      cd "$DIR"
+      docker compose up -d
+
+      echo "aiAdaptiv app is starting at https://$AIADAPTIV_DOMAIN"
+      echo "Setup code: sudo grep '^AIADAPTIV_SETUP_TOKEN=' $ENV_FILE"
+
+runcmd:
+  - [ufw, allow, OpenSSH]
+  - [ufw, allow, 80/tcp]
+  - [ufw, allow, 443/tcp]
+  - [ufw, allow, 443/udp]
+  - [ufw, --force, enable]
+  - [systemctl, enable, --now, docker]
+  - [/usr/local/sbin/aiadaptiv-bootstrap]

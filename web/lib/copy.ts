@@ -130,6 +130,33 @@ export const en = {
     network: "Could not reach the server. Check your connection and try again.",
     backendDown: "The knowledge base backend is not reachable right now.",
   },
+
+  partner: {
+    ctaLabel: "Design partner offer",
+    cta: "Need a leak audit, SharePoint, Entra ID group sync or audit reports?",
+    ctaMore: "Become a design partner",
+    ctaBook: "Book a call",
+    dismiss: "Dismiss",
+    dismissLabel: "Dismiss the design partner offer",
+    title: "Become a design partner",
+    intro:
+      "aiAdaptiv is open source. We are looking for a few teams to shape the paid modules with us before they ship.",
+    offerHeading: "What we can work on together",
+    offer: [
+      "A leak audit of your documents: what each access level could see, in a one-page report.",
+      "SharePoint and Microsoft 365 as document sources.",
+      "Entra ID group sync, so access levels follow your existing groups.",
+      "Audit reports and longer retention of the request log.",
+    ],
+    howHeading: "How it works",
+    how: [
+      "A 30-minute call about your setup and what you need.",
+      "Early access to the modules you need, in exchange for regular feedback.",
+      "Your data stays on your servers; we never need access to it.",
+    ],
+    book: "Book a call",
+    privacy: "This link opens an external booking page. The app sends no usage data anywhere.",
+  },
 };
 
 export type Copy = typeof en;

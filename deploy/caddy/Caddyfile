@@ -1,0 +1,7 @@
+# Caddy in front of the aiAdaptiv web UI (deploy/caddy/docker-compose.caddy.yml).
+# The site address is AIADAPTIV_PUBLIC_URL from .env (e.g. https://kb.example.com).
+# Caddy gets and renews the TLS certificate itself; the DNS A/AAAA record must
+# point at this server and ports 80 and 443 must be open.
+{$AIADAPTIV_PUBLIC_URL} {
+	reverse_proxy web:3000
+}
