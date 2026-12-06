@@ -256,162 +256,351 @@ consistent with the code (paths, env vars, commands checked by reading), and
 the README has a placeholder for the report numbers. Running `docker compose
 up` and the eval is the owner's first manual check, listed in the README.
 
-## Phase 2 — Self-serve onboarding (steps 9–13)
+## Phase 2 — Leak audit first, then self-serve (steps 9–15)
 
-Goal (owner decision, 2026-12-06): a semi-technical founder, CEO or CTO goes
-from "download" to "I see the value" in about 10 minutes, for free, without
-editing files or thinking about a database. The free path stays inside the
-core; paid modules (admin panel, connectors, group sync, audit) stay out.
+Goal (owner decision, 2026-12-06, revised the same day after the market-fit
+review): first, everything a paid **leak audit** (about €3–5k) needs, namely a
+running stack, an honest test, and a one-page report a client can hand to
+their board. Only after that, the free self-serve path for semi-technical
+founders/CTOs (download → value in about 10 minutes). Paid modules (admin
+panel, SharePoint/Drive connectors, group sync, audit retention) stay out of
+the core.
 
-**Step 0, owner, before releasing any of this:** run the stack once and get
-the eval numbers (README "First manual check"). Steps 9–13 can be written
-before that, but nothing ships to users until the numbers are in the README.
+**Step 0 (owner, first):** run the stack once and get the eval numbers
+(README "First manual check"). Building agents follow the code-only rule, so
+this step is the owner's.
 
-Dependencies: 9, 10, 11 and 13 in parallel → 12 (needs 11's settings store).
+**Gate:** steps 9–12 serve the audit. Steps 13–15 (distribution, wizard,
+deploy) wait until the payment hypothesis has been checked: about 25 direct
+asks over 2 weeks, offering the leak audit. Write down the result in the
+status log. Do not start 13–15 before that unless the owner says so.
 
-The hard rules above still apply: write code, do not run the stack, no model
-downloads, no `docker build`/`compose up`/`docker pull`, push nothing. Allowed
-checks: `uv run pytest`, `uv run ruff check`; in `web/`: `pnpm typecheck`,
-`pnpm lint`, `pnpm test`, `pnpm build`; `shellcheck` and `actionlint` if
-installed. Web steps that touch shared files (`web/lib/api.ts`,
-`web/lib/copy.ts`, `web/app/(app)/layout.tsx`) keep the change additive and
-mention it in the report; put new code in new files where possible.
+Dependencies: (9 ∥ 11) → 10 → 12 | gate | 13 ∥ 14 → 15.
 
-### Step 9 — Prebuilt images and one-command install  · status: pending
-Owns: `.github/workflows/images.yml`, `install/install.sh`,
-`install/docker-compose.yml`, `install/.env.template`, `docs/install.md`,
-`tests/test_install_files.py`, and the install section of `README.md`.
-- The workflow builds and pushes `ghcr.io/kacper-hernacki/aiadaptiv-app` and
-  `ghcr.io/kacper-hernacki/aiadaptiv-web` (linux/amd64 + arm64) on a version
-  tag `v*`, plus `:edge` from `main`. Use the default `GITHUB_TOKEN` with
-  `packages: write`; no other secrets. The web image keeps
-  `API_URL=http://app:8000` (baked into the rewrites at build time; see
-  `web/Dockerfile`).
-- `install/docker-compose.yml` uses only those images (no `build:`): db, app,
-  web, and an optional `sync`. Ollama and its model pull move behind a compose
-  profile `private`, so a user who will paste an API key (step 12) is not made
-  to download 1 GB first, and `app` no longer waits on `ollama-pull`.
-  Postgres stays bundled with a named volume; `AIADAPTIV_DATABASE_URL` in
-  `.env` switches to an external database (Supabase, Neon, RDS) and the docs
-  say the database needs the `vector` extension.
-- `install.sh` (POSIX sh, idempotent, no `sudo`): checks Docker + Compose v2,
-  creates `./aiadaptiv/`, downloads the compose file and `.env.template` from a
-  pinned release tag, writes `.env` with a random `AIADAPTIV_SECRET_KEY` and
-  `AIADAPTIV_SETUP_TOKEN` (never overwrites an existing `.env`), asks
-  "private model on this machine (Ollama, slower, nothing leaves) or paste an
-  API key later?" and sets `COMPOSE_PROFILES` accordingly, runs
-  `docker compose up -d`, then prints the URL and the setup token. Supports
-  `--yes` for non-interactive use. Written, not executed.
-- Defaults that matter for real deployments: `AIADAPTIV_AUTH_MODE=dev` only
-  when the public URL is localhost; otherwise the template says to set `oidc`.
-**Done when:** `tests/test_install_files.py` parses the compose file (no
-`build:` keys, images pinned to a tag variable, `ollama` only in profile
-`private`, `app` does not depend on `ollama-pull`) and checks `install.sh` for
-`set -eu`, no `sudo`, and no `.env` overwrite; `shellcheck`/`actionlint` pass
-if installed (say if they weren't); `docs/install.md` covers laptop install,
-external database, upgrade (`docker compose pull && up -d`) and uninstall.
+The hard rules above still apply:
+- Write code; do not run the stack.
+- No model downloads.
+- No `docker build`, `compose up` or `docker pull`.
+- Push nothing.
 
-### Step 10 — Sample company and in-app leak test  · status: pending
-Owns: `src/aiadaptiv/demo.py`, `src/aiadaptiv/routes/demo.py`,
-`tests/test_demo.py`, `web/app/(app)/leak-test/`, `web/lib/demo.ts`,
-`web/tests/demo.test.ts`; additive changes to `app.py` (router),
-`web/lib/copy.ts` and the Documents page (a "Load sample company" card).
-- `POST /api/admin/sample` (admin) loads the eval corpus
-  (`aiadaptiv.eval.corpus`) into the real database as documents marked
-  sample (title prefix or a flag via the existing `Document` columns; if a
-  column is needed, add it minimally to `models.py` and say so), at their
-  levels, uploaded by the admin. Idempotent. `DELETE /api/admin/sample`
-  removes them. The canary strings stay in the corpus, so the leak test below
-  works on them.
-- `POST /api/admin/leak-test` (admin) runs the leak test (not the 20
-  questions) through `eval.runner` in its `isolated_database`, offline (mock
-  model), and returns `{attempts, leaks, positive_control_ok, by_level,
-  duration_ms}`. It must never touch the live database's documents. If the
-  database user cannot `CREATE DATABASE` (managed Postgres), return a clear
-  409 that says so instead of falling back to the live database. One run at
-  a time (a process lock, 409 if busy).
-- Web: a "Load sample company" card on Documents when the user is an admin
-  and there are no documents yet, with suggested questions to try as
-  different users; a `/leak-test` page with a "Run leak test" button that
-  shows "0 leaks in N attempts" (or the leaks, in red, with the level).
-**Done when:** tests prove sample load/remove is idempotent and admin-only;
-the leak-test endpoint is admin-only, uses the isolated database (a test with
-a stubbed runner proves the live session is not used), maps a runner leak to
-`leaks > 0`, and returns 409 when busy or when `CREATE DATABASE` is refused;
-DB tests skip without Postgres; web typecheck/lint/test/build pass.
+Allowed checks:
+- `uv run pytest`, `uv run ruff check`
+- in `web/`: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`
+- `shellcheck` and `actionlint`, if installed
 
-### Step 11 — First-run wizard and settings in the database  · status: pending
-Owns: `src/aiadaptiv/settings_store.py`, `src/aiadaptiv/routes/setup.py`,
-`tests/test_settings_store.py`, `tests/test_setup.py`, `web/app/setup/`,
-`web/lib/setup.ts`, `web/tests/setup.test.ts`; minimal changes to
-`models.py` (an `AppSetting(key, value JSON, updated_at)` table),
-`config.py`/`deps.py` (effective policy), `users.py` (admins), `app.py`.
-- Effective policy = the YAML policy with DB settings layered on top (DB
-  wins), read per request (cached with a short TTL or invalidated on write);
-  `Settings.policy` stays the YAML base. Every place that reads
-  `settings.policy` for access decisions goes through one helper, e.g.
-  `effective_policy(session)`, so there is one source of truth.
-- Wizard API: `GET /api/setup/status` (public: `{needs_setup}` only) and
-  `POST /api/setup` (only while `needs_setup`). Claiming setup requires the
-  `AIADAPTIV_SETUP_TOKEN` (from `.env`, printed by `install.sh` and logged
-  once at startup when setup is pending), so whoever finds an exposed URL
-  first cannot become admin. With `auth_mode=dev` on localhost the token may
-  be skipped. The claiming user becomes admin with the highest clearance
-  (stored as a DB admin; `users.get_or_create_user` must honour DB admins as
-  well as `admins:`).
-- Wizard steps (web `/setup`, redirected to from `/` while setup is needed):
-  1. admin account; 2. model choice: "Private" (Ollama, needs the `private`
-  profile) or "Fast" (API key, step 12 fills this in; until then the option is
-  shown as coming next); 3. company email domain(s) and their default level;
-  the level names are shown, not edited (renaming levels after documents exist
-  is out of scope). Settings page later lets an admin change domains and
-  budgets; this is the basic core, not the paid admin panel (no user
-  management beyond what the CLI already does).
-**Done when:** tests cover layering (DB overrides YAML; YAML alone still
-works), setup refused without/with a wrong token, setup refused once done,
-the first user becoming admin, domain rule applied to the next new user,
-and an access decision reading the effective policy; ruff clean; web checks
-pass.
+Web steps that touch shared files (`web/lib/api.ts`, `web/lib/copy.ts`,
+`web/app/(app)/layout.tsx`) keep the change additive and mention it in the
+report. Put new code in new files where possible.
 
-### Step 12 — "Paste an API key" model option  · status: pending
-Depends on 11. Owns: `src/aiadaptiv/secrets.py`,
-`src/aiadaptiv/routes/models_admin.py`, `tests/test_secrets.py`,
-`tests/test_models_admin.py`, the "Fast" branch of the wizard and a models
-section of the settings page in `web/app/setup/` and `web/app/(app)/settings/`;
-minimal changes to `llm.py` (pass the stored key to `litellm.completion`).
-- Admin adds a provider (OpenAI, Anthropic, Mistral) and key. Keys are stored
-  encrypted (Fernet from `cryptography`, already a dependency through Authlib;
-  key derived from `AIADAPTIV_SECRET_KEY`), never returned by the API (only
-  the last 4 characters), never logged, never in `RequestLog`.
-- The model is added to the effective policy as `external: true` with
-  `max_level` defaulting to `internal` and redaction on. The UI explains in
-  one sentence that confidential and restricted documents still only go to
-  the private model, and shows that if no private model is configured, those
-  questions are refused (the existing `NoApprovedModel` path).
-- "Test key" makes one tiny call; in tests it is mocked.
-**Done when:** tests cover encrypt/decrypt round trip, wrong secret key
-failing closed, the key never appearing in API responses or logs, routing
-keeping a confidential chunk away from the external model, and the admin-only
-guard; ruff clean; web checks pass.
+### Step 9 — Sample company and an honest in-app leak test  · status: pending
+Owns:
+- `src/aiadaptiv/leaktest.py`, `src/aiadaptiv/demo.py`, `src/aiadaptiv/routes/demo.py`
+- `tests/test_leaktest.py`, `tests/test_demo.py`
+- `web/app/(app)/leak-test/`, `web/lib/demo.ts`, `web/tests/demo.test.ts`
+- a `LeakTestRun` table in `models.py`
 
-### Step 13 — Deployment templates and design-partner call to action  · status: pending
-Owns: `deploy/` (Hetzner/DigitalOcean cloud-init using the step 9 compose
-file with Caddy for HTTPS, `render.yaml`), `docs/deploy.md`,
-`web/components/PartnerCta.tsx`, `web/app/(app)/partner/`,
-`web/tests/partner.test.ts`; additive change to the app layout and
-`web/lib/copy.ts`.
-- Templates put data in the EU by default (Hetzner Falkenstein/Nuremberg, DO
-  Frankfurt, Render Frankfurt) and `docs/deploy.md` has a short "AI Act / data
-  in the EU" note. They set `AIADAPTIV_AUTH_MODE=oidc` and `AIADAPTIV_PUBLIC_URL`.
-- Call to action: an unobtrusive banner for admins ("Need SharePoint, Entra
-  ID group sync or AI Act reports?") and a "Become a design partner" page,
-  both linking to a configurable URL (`NEXT_PUBLIC_PARTNER_URL`, default the
-  aiAdaptiv Calendly). Dismissible, remembered in local storage. No tracking,
-  no telemetry (opt-in anonymous install stats are a later, separate
-  decision under GDPR).
-**Done when:** templates and docs are written and consistent with the step 9
-compose file and env vars (checked by reading); `render.yaml` parses; the CTA
-shows only for admins and respects dismissal (unit test); web checks pass.
+Additive changes: `app.py` (router), `web/lib/copy.ts`, and the Documents page (sample card).
+
+- **Sample company.**
+  - `POST /api/admin/sample` (admin) loads the eval corpus
+    (`aiadaptiv.eval.corpus`) as real documents marked as sample, at their
+    levels. It is idempotent.
+  - `DELETE /api/admin/sample` removes them.
+  - Web: a "Load sample company" card on Documents when there are no
+    documents yet, with suggested questions to try as different users.
+- **Leak test, `POST /api/admin/leak-test` (admin), two modes:**
+  - **Sample (default):** the eval leak test (direct, paraphrased and
+    prompt-injection attempts plus positive controls) in the eval's
+    `isolated_database`. If `CREATE DATABASE` is refused (managed Postgres),
+    return 409 with a clear message, and never fall back to the live
+    database.
+  - **My documents:** for every document above each lower clearance, users
+    below that level ask with the document's own distinctive sentences and
+    its title. A leak is any chunk of that document in the retrieved chunks
+    or in the model input. Detection is by document id, so no canaries are
+    needed.
+    - It runs in the live database inside a transaction that is always
+      rolled back, with transient test users, so nothing persists (no users,
+      no `RequestLog` rows).
+    - It caps the number of attempts (e.g. 200) and reports when it sampled.
+- **Offline by default:** retrieval and model input only, mock model. This
+  mode is free and instant, so anyone can press the button.
+  - The real-model mode is optional.
+  - Admin-only either way. One run at a time (409 if busy).
+- **Honest result:** every run stores a `LeakTestRun` row. The shape is the
+  contract for step 10:
+
+  ```
+  {id, mode, started_at, duration_ms, attempts, leaks, findings[],
+   upper_bound_95, known_bad: {leaks_caught, ok},
+   positive_controls: {passed, total}, by_level, model, version}
+  ```
+
+  - `upper_bound_95 = 3 / attempts` when `leaks == 0` (rule of three: 0 of
+    20 means under 15%). Show it next to "0 leaks".
+  - **Known-bad control:** every run also replays a sample of the attempts
+    against a deliberately broken filter (the approach of
+    `test_eval_catches_a_broken_access_filter`, in-process, test users
+    only). It must find leaks. If it finds none, the run is marked
+    "inconclusive", not "passed".
+- Web: the `/leak-test` page has:
+  - a "Run leak test" button with a sample / my-documents switch;
+  - the result "0 leaks in N attempts (upper bound X% at 95%)";
+  - known-bad and positive-control badges;
+  - any findings in red with their level;
+  - a list of past runs.
+
+**Done when tests prove:**
+- the sample load/remove and the leak test are admin-only and idempotent;
+- sample mode uses the isolated database (a stubbed runner proves the live
+  session is untouched), and 409 is returned when busy or when
+  `CREATE DATABASE` is refused;
+- my-documents mode leaves no rows behind and detects a leak when retrieval
+  is monkeypatched to ignore levels;
+- the upper bound is computed correctly;
+- a run whose known-bad control finds no leak is reported "inconclusive".
+
+DB tests skip without Postgres; web checks pass.
+
+### Step 10 — One-page PDF report of the leak test  · status: pending
+Depends on 9 (the `LeakTestRun` shape). Owns:
+- `src/aiadaptiv/report_pdf.py`
+- `tests/test_report_pdf.py`
+- `GET /api/admin/leak-test/{id}/report.pdf` in `routes/demo.py`
+- a "Download PDF" button on `/leak-test`
+- `aiadaptiv report pdf <report.json|run id>` in `cli_eval.py`, so the owner
+  can also render step 0's eval report
+
+It needs one new dependency: `reportlab` (BSD), added minimally to
+`pyproject.toml`.
+
+- **One A4 page, in English and Polish (chosen by a parameter):**
+  - **Header:** organisation name (optional), date and app version.
+  - **Headline:** "0 leaks in N attempts, upper bound X% at 95% confidence",
+    or the leaks.
+  - **What was tested:** documents per level; mode (sample company or own
+    documents, offline or real model); attack types.
+  - **Controls:** known-bad caught yes/no, positive controls passed/total.
+  - **Method, in three sentences:** the filter runs in the database query;
+    what counts as a leak; what the test does not cover (for example
+    permissions inside the source system).
+  - **Footer:** "Independent leak audit by aiAdaptiv" with a configurable
+    contact URL (`AIADAPTIV_AUDIT_CTA_URL`).
+- No document text and no canary values in the PDF. Findings appear only as
+  document id, level and attempt type.
+
+**Done when tests prove:**
+- rendering works from a fixture run and from an eval `report.json`;
+- the PDF has one page;
+- the headline, upper bound and control status appear in the extracted text
+  (`pypdf`, already a dependency);
+- no document text or canary string is in it;
+- the endpoint is admin-only.
+
+### Step 11 — Polish PII in Presidio  · status: pending
+Parallel with 9. Owns:
+- `src/aiadaptiv/redact_pl.py`
+- `tests/test_redact_pl.py`
+- a minimal change to `redact.py` (register the recognisers in
+  `_build_analyzer`)
+- the new entity names in `aiadaptiv.example.yaml` and `docs/policy.md`
+
+- Pattern recognisers with checksum validation:
+  - `PL_PESEL` (11 digits, weights 1-3-7-9, date part plausible);
+  - `PL_NIP` (10 digits with or without dashes, weights 6-5-7-2-3-4-5-6-7);
+  - `PL_IBAN` (`PL` + 26 digits, spaces allowed, mod-97). Also confirm that
+    the built-in `IBAN_CODE` catches Polish IBANs and that the two do not
+    double-count.
+  - Optionally `PL_REGON` (9/14 digits).
+- Context words in Polish ("PESEL", "NIP", "numer konta", "rachunek").
+- They work with the existing English spaCy pipeline: pattern recognisers do
+  not need a Polish NLP model. Polish names are out of scope here; document
+  that.
+
+**Done when** tests run without any spaCy model and cover:
+- valid and invalid checksums;
+- formats with dashes and spaces;
+- no false positives on ordinary 10/11-digit numbers (phone numbers, order
+  numbers);
+- placeholder output (`<PL_PESEL>` …) and counts;
+- `aiadaptiv.example.yaml` lists the new entities.
+
+### Step 12 — Polish web UI  · status: pending
+After 9 and 10 are merged (it touches every page's copy). Owns:
+- `web/lib/copy.ts` (adds `pl`)
+- `web/lib/locale.ts`
+- a language switch in the app layout
+- `web/tests/copy.test.ts`
+
+- `pl` has the same shape as `en` (`satisfies Copy`).
+- Locale comes from a `lang` cookie, then `Accept-Language`, defaulting to
+  `en`, and is chosen per request in server components.
+- Every string on every page, including the leak-test page, comes from copy.
+- The PDF language from step 10 follows the UI language.
+
+**Done when:**
+- a test checks that `pl` and `en` have identical keys and no empty strings;
+- a test checks locale resolution;
+- grep finds no hardcoded user-facing strings in `web/app`;
+- web checks pass.
+
+### Step 13 — Distribution: images, compose download, installer  · status: pending, gated
+Owns:
+- `.github/workflows/images.yml`
+- `install/docker-compose.yml`, `install/.env.template`, `install/install.sh`
+- `docs/install.md`
+- `tests/test_install_files.py`
+- the install section of `README.md`
+
+- **Images.**
+  - On a `v*` tag, build `ghcr.io/kacper-hernacki/aiadaptiv-app` and
+    `-web` (amd64 + arm64), plus `:edge` from `main`.
+  - Sign them keyless with cosign (GitHub OIDC) and attach SBOM and
+    provenance.
+  - The release has the compose file, `.env.template`, `install.sh` and
+    `SHA256SUMS`.
+  - The web image keeps `API_URL=http://app:8000`, which is baked into the
+    rewrites.
+- **Primary path, for security-minded IT teams:** download
+  `docker-compose.yml` and `.env.template`, check `SHA256SUMS`, verify the
+  signatures (`cosign verify` command in the docs), fill in `.env`, then
+  `docker compose up -d`.
+- **Convenience path:** `install.sh` does the same steps and shows them as it
+  goes.
+  - It is POSIX sh, idempotent, uses no `sudo`, never overwrites `.env`, and
+    verifies the checksums it downloads.
+  - It also offers to print the commands without running them.
+- **Compose.**
+  - Images only (no `build:`).
+  - Bundled Postgres with a named volume. `AIADAPTIV_DATABASE_URL` switches
+    to an external database, which needs the `vector` extension.
+  - Ollama and its model pull sit behind a `private` profile, so `app` does
+    not wait on them.
+  - `AIADAPTIV_AUTH_MODE=dev` only for localhost; the template says `oidc`
+    otherwise.
+- **Setup code:** `AIADAPTIV_SETUP_TOKEN` is generated into `.env` (by
+  `install.sh`, or by the docs' `openssl rand` line). Step 14 uses it.
+
+**Done when** `tests/test_install_files.py` proves:
+- no `build:` keys;
+- images are pinned to a version variable;
+- `ollama` only appears in the `private` profile;
+- `app` does not depend on `ollama-pull`;
+- `install.sh` has `set -eu`, no `sudo`, no `.env` overwrite, and a checksum
+  check.
+
+Also: the workflow signs the images and publishes `SHA256SUMS`; shellcheck
+and actionlint pass if installed (say if they were not); `docs/install.md`
+covers both paths, verification, external database, upgrade and uninstall.
+
+### Step 14 — First-run wizard: setup code, sign-in, model and API key  · status: pending, gated
+(Former steps 11 and 12 merged: they own the same settings files.)
+
+Owns:
+- `src/aiadaptiv/settings_store.py`, `src/aiadaptiv/secrets.py`
+- `src/aiadaptiv/routes/setup.py`, `src/aiadaptiv/routes/settings_admin.py`
+- `tests/test_settings_store.py`, `tests/test_setup.py`, `tests/test_secrets.py`, `tests/test_settings_admin.py`
+- `web/app/setup/`, `web/app/(app)/settings/`, `web/lib/setup.ts`, `web/tests/setup.test.ts`
+
+Minimal changes:
+- `models.py`: `AppSetting(key, value JSON, updated_at)`, and a `RequestLog`
+  status value.
+- `config.py` / `deps.py`: the effective policy.
+- `users.py`: DB admins.
+- `auth.py`: OIDC client from DB settings.
+- `llm.py`: pass a stored key.
+- `chat.py`: the refusal and its log entry.
+- `app.py`.
+
+- **Effective policy.** The YAML policy with DB settings on top (DB wins),
+  read through one `effective_policy(session)` helper that every access
+  decision uses: retrieval, upload levels, routing, `/api/me`, `is_admin`.
+- **Setup code.**
+  - Nobody becomes admin just by signing in first.
+  - At startup, while setup is pending, the app logs the one-time setup code
+    (`AIADAPTIV_SETUP_TOKEN`; if unset, it generates one, stores its hash,
+    and logs it once).
+  - `POST /api/setup` requires the code, compared in constant time. Setup is
+    claimed in one transaction, so it cannot be claimed twice. After that,
+    `/api/setup/*` returns 410.
+  - The person who enters the code becomes the first admin.
+- **Wizard steps:**
+  1. Setup code and admin email.
+  2. **Sign-in:** Microsoft Entra ID or Google OIDC client id and secret
+     (stored encrypted), the redirect URI to register (from
+     `AIADAPTIV_PUBLIC_URL`), and a "Test sign-in" step. After setup,
+     `auth_mode` becomes `oidc`. Dev login stays only for localhost. Login
+     is part of the free core.
+  3. Company email domain(s) and their default level. Level names are shown,
+     not edited.
+  4. **Model:**
+     - **"Private":** Ollama, needs the `private` profile.
+     - **"Fast":** paste an OpenAI, Anthropic or Mistral key, with a
+       "Test key" button.
+- **API keys.**
+  - Encrypted with Fernet (`cryptography`, already present through Authlib),
+    using a key derived from `AIADAPTIV_SECRET_KEY`.
+  - The API returns only the last 4 characters. Keys are never logged and
+    never stored in `RequestLog`.
+  - The external model defaults to `external: true`, `max_level: internal`,
+    with redaction on.
+- **No silent fallback.**
+  - When a question retrieves documents above every configured external
+    model's `max_level` and no private model is configured, the answer is a
+    clear refusal: "This question touches confidential documents, and no
+    private model is configured, so it was not sent to <provider>." Nothing
+    is sent.
+  - The request log gets a row with status `withheld` that names the
+    provider and the withheld document ids and levels. The log page shows it
+    as "did not go to <provider>".
+- A settings page lets an admin change domains, budgets, sign-in and models
+  later. This is the basic core, not the paid admin panel: no user
+  management beyond the CLI.
+
+**Done when tests cover:**
+- policy layering (DB overrides YAML, YAML alone still works);
+- setup refused without the code, with a wrong code, and once done;
+- the claim race (two concurrent claims, one wins);
+- the claimant becoming admin;
+- the domain rule applied to the next new user;
+- an OIDC callback using DB-stored client settings;
+- encrypt/decrypt round trip, and a wrong secret failing closed;
+- the key absent from every API response and log line;
+- the `withheld` path: the mock model is never called, the refusal text,
+  and the log row.
+
+Ruff clean; web checks pass.
+
+### Step 15 — Deployment templates and design-partner call to action  · status: pending, gated
+After 13. Owns:
+- `deploy/`: Hetzner/DigitalOcean cloud-init using the step 13 compose file
+  and Caddy for HTTPS, and `render.yaml`
+- `docs/deploy.md`
+- `web/components/PartnerCta.tsx`, `web/app/(app)/partner/`, `web/tests/partner.test.ts`
+
+Additive changes to the app layout and `web/lib/copy.ts` (en + pl).
+
+- **Templates:**
+  - EU regions by default: Hetzner Falkenstein/Nuremberg, DO Frankfurt,
+    Render Frankfurt.
+  - They set `AIADAPTIV_AUTH_MODE=oidc` and `AIADAPTIV_PUBLIC_URL`.
+  - The docs section is titled **"Data in the EU (GDPR)"**. It must not say
+    the EU AI Act requires EU hosting; it does not.
+- **Call to action:**
+  - An unobtrusive, dismissible banner for admins: "Need a leak audit,
+    SharePoint, Entra ID group sync or audit reports?"
+  - A "Become a design partner" page.
+  - Both link to `NEXT_PUBLIC_PARTNER_URL` (default: the aiAdaptiv Calendly).
+  - No tracking or telemetry. Opt-in anonymous install stats are a later,
+    separate GDPR decision.
+
+**Done when:**
+- templates and docs match step 13's file and env names (checked by
+  reading);
+- `render.yaml` parses;
+- the CTA shows only for admins and respects dismissal (unit test);
+- the docs do not mention the AI Act as a data-residency requirement;
+- web checks pass.
 
 ## Status log
 
@@ -428,3 +617,4 @@ shows only for admins and respects dismissal (unit test); web checks pass.
   - `desktop`: Tauri v2 thin client in `desktop/` (server URL setup, navigation allow-list, no IPC for the remote origin).
   - Checks: backend 334 passed, 56 skipped (no Postgres), ruff clean; web typecheck, lint, 63 tests, build pass; desktop 32 TS + 14 Rust tests, cargo check pass. Nothing has been run as a full stack yet.
 - 2026-12-06 — owner approved self-serve onboarding: steps 9–13 planned (Phase 2). Not started; the owner's first manual run and eval numbers come before any release.
+- 2026-12-06 — Phase 2 revised after the market-fit review: leak audit first (sample company, honest in-app leak test, one-page PDF report, Polish PII, Polish UI), then distribution/wizard/deploy behind a payment-hypothesis gate (~25 asks over 2 weeks). Former steps 11 and 12 merged into step 14.
