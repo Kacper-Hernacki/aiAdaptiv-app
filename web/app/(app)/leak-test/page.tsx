@@ -27,10 +27,10 @@ async function LeakTestBody() {
   return (
     <section aria-labelledby="leak-test-title" className="flex flex-col gap-6">
       <header>
-        <h1 id="leak-test-title" className="text-2xl font-semibold tracking-tight">
+        <h1 id="leak-test-title" className="page-title">
           {t.leakTest.title}
         </h1>
-        <p className="mt-1 text-sm text-muted">{t.leakTest.intro}</p>
+        <p className="page-intro">{t.leakTest.intro}</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
         {/* The PDF report is in the UI language. */}

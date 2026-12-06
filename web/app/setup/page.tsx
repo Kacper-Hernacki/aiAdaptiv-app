@@ -37,7 +37,7 @@ async function SetupBody({ searchParams }: { searchParams: PageProps<"/setup">["
           <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
           <LanguageSwitch />
         </div>
-        <h1 id="setup-title" className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 id="setup-title" className="page-title mt-1">
           {t.setup.title}
         </h1>
         <p className="mt-2 text-sm text-muted">{t.setup.intro}</p>

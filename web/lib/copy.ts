@@ -79,6 +79,7 @@ export const en = {
     fallback: "Continue to sign-in",
     firstRun: "First run? Set up aiAdaptiv with the setup code.",
     firstRunLink: "Start setup",
+    note: "You only see documents your access level allows. Every question is logged.",
   },
 
   ask: {
@@ -108,6 +109,12 @@ export const en = {
     logRef: (id: number) => `Log #${id}`,
     conversation: "Conversation",
     clear: "Clear conversation",
+    greeting: (name: string, level: string) =>
+      `Hi ${name}. I answer only from documents up to ${level}, the level your account is cleared for.`,
+    promptsLabel: "Suggested questions",
+    prompts: ["What is our vacation policy?", "Summarise the onboarding guide", "Who approves expenses?"],
+    details: "Answer details",
+    refused: "Not answered",
   },
 
   documents: {
@@ -446,6 +453,7 @@ export const pl = {
     fallback: "Przejdź do logowania",
     firstRun: "Pierwsze uruchomienie? Skonfiguruj aiAdaptiv za pomocą kodu konfiguracji.",
     firstRunLink: "Rozpocznij konfigurację",
+    note: "Widzisz tylko dokumenty dozwolone dla Twojego poziomu dostępu. Każde pytanie trafia do dziennika.",
   },
 
   ask: {
@@ -475,6 +483,12 @@ export const pl = {
     logRef: (id: number) => `Dziennik #${id}`,
     conversation: "Rozmowa",
     clear: "Wyczyść rozmowę",
+    greeting: (name: string, level: string) =>
+      `Cześć, ${name}. Odpowiadam wyłącznie na podstawie dokumentów do poziomu ${level}, czyli tego, do którego masz dostęp.`,
+    promptsLabel: "Przykładowe pytania",
+    prompts: ["Jaka jest nasza polityka urlopowa?", "Streść przewodnik wdrożeniowy", "Kto zatwierdza wydatki?"],
+    details: "Szczegóły odpowiedzi",
+    refused: "Bez odpowiedzi",
   },
 
   documents: {

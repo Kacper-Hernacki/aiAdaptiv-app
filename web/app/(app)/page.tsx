@@ -17,22 +17,24 @@ export default function AskPage() {
 async function AskBody() {
   const t = await getCopy();
   return (
-    <section aria-labelledby="ask-title" className="flex flex-col gap-6">
-      <header>
-        <h1 id="ask-title" className="text-2xl font-semibold tracking-tight">
-          {t.ask.title}
-        </h1>
-        <p className="mt-1 text-sm text-muted">{t.ask.intro}</p>
-      </header>
-      <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
-        <AskLoader />
-      </Suspense>
-    </section>
+    <Suspense
+      fallback={
+        <section aria-labelledby="ask-title">
+          <h1 id="ask-title" className="page-title">
+            {t.ask.title}
+          </h1>
+          <p className="page-intro">{t.loading}</p>
+        </section>
+      }
+    >
+      <AskLoader />
+    </Suspense>
   );
 }
 
 async function AskLoader() {
-  await requireMe("/");
+  const me = await requireMe("/");
   const models = await getModels("/");
-  return <AskChat models={models} />;
+  const name = (me.name || me.email.split("@")[0]).split(" ")[0];
+  return <AskChat models={models} name={name} clearanceName={me.clearance_name} />;
 }

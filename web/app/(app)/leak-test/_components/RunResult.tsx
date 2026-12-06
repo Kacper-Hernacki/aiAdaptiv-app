@@ -97,7 +97,7 @@ export function RunResult({ run, lang, t }: { run: LeakTestRun; lang: ReportLang
       </dl>
 
       {run.findings.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-danger">
+        <div className="overflow-x-auto rounded-2xl border border-danger/40">
           <table className="w-full text-left text-sm text-danger">
             <caption className="px-4 py-2 text-left font-semibold">{t.leakTest.findings}</caption>
             <thead className="border-b border-danger text-xs uppercase tracking-wide">
@@ -149,14 +149,14 @@ export function PastRuns({ runs, lang, t }: { runs: LeakTestRun[]; lang: ReportL
         {t.leakTest.pastRuns}
       </h2>
       {runs.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted">
+        <p className="empty">
           {t.leakTest.noRuns}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          <table className="w-full text-left text-sm">
+        <div className="table-wrap">
+          <table className="data-table">
             <caption className="sr-only">{t.leakTest.pastRuns}</caption>
-            <thead className="border-b border-border text-xs uppercase tracking-wide text-muted">
+            <thead>
               <tr>
                 {[
                   t.leakTest.colTime,
@@ -173,7 +173,7 @@ export function PastRuns({ runs, lang, t }: { runs: LeakTestRun[]; lang: ReportL
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {runs.map((run) => {
                 const bound = upperBound(run);
                 return (

@@ -46,7 +46,7 @@ export function PartnerCtaBanner({ href, copy }: { href: string; copy: Copy["par
   return (
     <aside
       aria-label={copy.ctaLabel}
-      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-3 py-2 text-sm"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border-strong bg-surface px-4 py-2.5 text-sm"
     >
       <p className="flex-1 text-muted">{copy.cta}</p>
       <Link href="/partner" className="font-medium underline underline-offset-2">

@@ -1,19 +1,28 @@
-/** Access-level badge. Colour follows the level's rank (0 = least sensitive). */
+import { LockIcon } from "./icons";
 
+/**
+ * Access-level chip, as in the landing page demo. The tone follows the
+ * level's rank (0 = least sensitive); from rank 2 up it carries a lock.
+ */
 const tones = [
-  "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-  "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200",
+  "text-[#c4c9d1] bg-[rgba(154,164,178,0.14)]",
+  "text-[#9fd2ff] bg-[rgba(124,196,255,0.13)]",
+  "text-[#d6c0ff] bg-[rgba(199,166,255,0.14)]",
+  "text-[#ffc9a3] bg-[rgba(255,170,110,0.14)]",
 ];
 
-const fallbackTone =
-  "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200";
+const fallbackTone = "text-[#f0a3a3] bg-[rgba(240,163,163,0.14)]";
 
-export function LevelBadge({ level, name }: { level?: number | null; name: string }) {
-  const tone = typeof level === "number" && level >= 0 ? (tones[level] ?? fallbackTone) : fallbackTone;
+export function LevelBadge({ level, name, small }: { level?: number | null; name: string; small?: boolean }) {
+  const ranked = typeof level === "number" && level >= 0;
+  const tone = ranked ? (tones[level] ?? fallbackTone) : fallbackTone;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${tone}`}>
+    <span
+      className={`inline-flex flex-none items-center gap-1 rounded-full font-medium whitespace-nowrap ${
+        small ? "px-1.5 py-px text-[0.7rem]" : "px-2 py-0.5 text-xs"
+      } ${tone}`}
+    >
+      {ranked && level >= 2 ? <LockIcon className="size-3" /> : null}
       {name}
     </span>
   );
