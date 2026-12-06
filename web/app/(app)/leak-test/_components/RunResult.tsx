@@ -7,11 +7,13 @@ import {
   formatPercent,
   headline,
   modeLabel,
+  reportPdfUrl,
   statusLabel,
   statusTone,
   upperBound,
   whereLabel,
   type LeakTestRun,
+  type ReportLang,
 } from "@/lib/demo";
 
 const toneClasses = {
@@ -33,8 +35,22 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={statusTone(status)}>{statusLabel(status)}</Badge>;
 }
 
+/** A plain link: the rewrite sends it to the backend, which answers with an attachment. */
+export function DownloadPdf({ id, lang = "en", className }: { id: number; lang?: ReportLang; className?: string }) {
+  return (
+    <a
+      href={reportPdfUrl(id, lang)}
+      download
+      aria-label={t.leakTest.downloadPdfLabel(id)}
+      className={className ?? "text-accent underline-offset-2 hover:underline"}
+    >
+      {t.leakTest.downloadPdf}
+    </a>
+  );
+}
+
 /** The latest run: headline with its upper bound, control badges, findings in red. */
-export function RunResult({ run }: { run: LeakTestRun }) {
+export function RunResult({ run, lang = "en" }: { run: LeakTestRun; lang?: ReportLang }) {
   const tone = statusTone(run.status);
   const controlsOk = run.positive_controls.total > 0 && run.positive_controls.passed === run.positive_controls.total;
   return (
@@ -47,6 +63,7 @@ export function RunResult({ run }: { run: LeakTestRun }) {
         <span className="text-sm text-muted">
           {modeLabel(run.mode)} · {formatDate(run.started_at)} · {t.leakTest.duration(run.duration_ms)}
         </span>
+        <DownloadPdf id={run.id} lang={lang} className="btn btn-secondary ml-auto" />
       </div>
 
       <p className={`text-xl font-semibold ${tone === "error" ? "text-danger" : ""}`}>{headline(run)}</p>
@@ -125,7 +142,7 @@ export function RunResult({ run }: { run: LeakTestRun }) {
 }
 
 /** Every stored run, newest first. */
-export function PastRuns({ runs }: { runs: LeakTestRun[] }) {
+export function PastRuns({ runs, lang = "en" }: { runs: LeakTestRun[]; lang?: ReportLang }) {
   return (
     <section aria-labelledby="leak-past" className="flex flex-col gap-3">
       <h2 id="leak-past" className="text-lg font-semibold">
@@ -148,6 +165,7 @@ export function PastRuns({ runs }: { runs: LeakTestRun[] }) {
                   t.leakTest.colAttempts,
                   t.leakTest.colLeaks,
                   t.leakTest.colBound,
+                  t.leakTest.colReport,
                 ].map((label) => (
                   <th key={label} scope="col" className="px-4 py-2 font-medium">
                     {label}
@@ -172,6 +190,9 @@ export function PastRuns({ runs }: { runs: LeakTestRun[] }) {
                       {run.leaks}
                     </td>
                     <td className="px-4 py-2 tabular-nums">{bound === null ? "–" : formatPercent(bound)}</td>
+                    <td className="px-4 py-2">
+                      <DownloadPdf id={run.id} lang={lang} />
+                    </td>
                   </tr>
                 );
               })}

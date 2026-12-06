@@ -266,6 +266,9 @@ class Settings(BaseSettings):
 
     policy_file: Path = Path("aiadaptiv.yaml")
 
+    # Contact link in the footer of the leak-test PDF (`report_pdf`).
+    audit_cta_url: str = "https://aiadaptiv.com"
+
     @field_validator("public_url", mode="before")
     @classmethod
     def _check_public_url(cls, value: Any) -> str | None:
