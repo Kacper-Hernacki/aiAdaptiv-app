@@ -1,50 +1,72 @@
 @import "tailwindcss";
 
+/*
+ * One dark palette, the same as the product demo on the aiAdaptiv landing
+ * page: a #1a1a1a canvas, #212121 cards, white ink in grey steps, hairline
+ * borders at 8% white, light-grey pill buttons and one blue accent.
+ *
+ * Dark-first on purpose: there is no light theme. Body text keeps at least
+ * 4.5:1 contrast (muted #a3a3a3 on #1a1a1a is about 7:1, dim #8a8a8a about 5:1).
+ */
 :root {
-  --background: #f7f7f8;
-  --surface: #ffffff;
-  --foreground: #18181b;
-  --muted: #5f5f6b;
-  --border: #e2e2e7;
-  --accent: #3b4fd8;
-  --accent-foreground: #ffffff;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
-  --success: #067647;
-  --success-soft: #ecfdf3;
-}
+  color-scheme: dark;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f0f12;
-    --surface: #18181c;
-    --foreground: #ececf1;
-    --muted: #a0a0ab;
-    --border: #2c2c33;
-    --accent: #8b9bff;
-    --accent-foreground: #0f0f12;
-    --danger: #fda29b;
-    --danger-soft: #2b1513;
-    --success: #75e0a7;
-    --success-soft: #0f2419;
-  }
+  --background: #1a1a1a;
+  --background-alt: #161616;
+  --rail: #141414;
+  --sidebar: #171717;
+  --surface: #212121;
+  --surface-raised: #262626;
+  --input: #1c1c1c;
+  --foreground: #ffffff;
+  --foreground-muted: #dcdcdc;
+  --muted: #a3a3a3;
+  --dim: #8a8a8a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --chip: rgba(255, 255, 255, 0.07);
+  --accent: #4ea8ff;
+  --accent-rgb: 78, 168, 255;
+  --accent-foreground: #04111f;
+  --button: #f0f0f0;
+  --button-foreground: #141414;
+  --danger: #f0a3a3;
+  --danger-soft: rgba(240, 163, 163, 0.1);
+  --success: #8fd9b0;
+  --success-soft: rgba(143, 217, 176, 0.1);
+  --ok: #9fd2ff;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-background-alt: var(--background-alt);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-input: var(--input);
   --color-foreground: var(--foreground);
+  --color-foreground-muted: var(--foreground-muted);
   --color-muted: var(--muted);
+  --color-dim: var(--dim);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-chip: var(--chip);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
+  --animate-rise: rise 0.3s ease both;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 body {
@@ -52,38 +74,99 @@ body {
   color: var(--foreground);
 }
 
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
+::selection {
+  background: rgba(var(--accent-rgb), 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-accent text-accent-foreground hover:opacity-90;
+    background: var(--button);
+    color: var(--button-foreground);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #ffffff;
   }
   .btn-secondary {
-    @apply border border-border bg-surface text-foreground hover:bg-background;
+    @apply border border-border-strong bg-input text-foreground-muted;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: rgba(var(--accent-rgb), 0.6);
+    color: var(--foreground);
   }
   .btn-danger {
-    @apply border border-danger bg-surface text-danger hover:bg-danger-soft;
+    @apply border border-danger/40 bg-transparent text-danger hover:bg-danger-soft;
   }
   .field {
-    @apply block w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted;
+    @apply block w-full rounded-xl border border-border-strong bg-input px-3 py-2 text-sm text-foreground placeholder:text-dim;
+  }
+  .field:focus-visible {
+    border-color: rgba(var(--accent-rgb), 0.6);
   }
   .label {
-    @apply mb-1 block text-sm font-medium;
+    @apply mb-1 block text-sm font-medium text-foreground-muted;
   }
   .card {
-    @apply rounded-lg border border-border bg-surface p-4 sm:p-6;
+    @apply rounded-2xl border border-border-strong bg-surface p-4 sm:p-6;
+  }
+  .page-title {
+    @apply text-2xl font-medium tracking-tight;
+  }
+  .page-intro {
+    @apply mt-1 text-sm text-muted;
+  }
+  .empty {
+    @apply rounded-2xl border border-dashed border-border-strong px-4 py-8 text-center text-sm text-muted;
+  }
+  /* The demo's audit table: dim headers, hairline rows. */
+  .table-wrap {
+    @apply overflow-x-auto rounded-2xl border border-border bg-background-alt;
+  }
+  .data-table {
+    @apply w-full text-left text-sm;
+  }
+  .data-table thead th {
+    @apply border-b border-border-strong px-3 py-2.5 font-medium whitespace-nowrap text-dim;
+  }
+  .data-table tbody > tr > * {
+    @apply border-b border-border px-3 py-2.5 align-top text-foreground-muted;
+  }
+  .data-table tbody > tr:last-child > * {
+    @apply border-b-0;
+  }
+  .tone-ok {
+    color: var(--ok);
+  }
+  .tone-stop {
+    color: var(--danger);
+  }
+  .tone-info {
+    color: var(--muted);
+  }
+  .link {
+    @apply text-accent underline-offset-2 hover:underline;
   }
 }

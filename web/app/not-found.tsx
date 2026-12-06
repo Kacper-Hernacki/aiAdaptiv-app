@@ -17,7 +17,7 @@ async function NotFoundBody() {
   const t = await getCopy();
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t.errors.notFoundTitle}</h1>
+      <h1 className="page-title">{t.errors.notFoundTitle}</h1>
       <p className="text-sm text-muted">{t.errors.notFound}</p>
       <p>
         <Link href="/" className="text-accent underline-offset-2 hover:underline">

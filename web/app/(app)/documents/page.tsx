@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
+import { NoteIcon } from "@/components/icons";
 import { LevelBadge } from "@/components/LevelBadge";
 import { UploadForm } from "@/components/UploadForm";
 import { formatDate } from "@/lib/api";
@@ -28,10 +29,10 @@ async function DocumentsBody() {
   return (
     <section aria-labelledby="documents-title" className="flex flex-col gap-6">
       <header>
-        <h1 id="documents-title" className="text-2xl font-semibold tracking-tight">
+        <h1 id="documents-title" className="page-title">
           {t.documents.title}
         </h1>
-        <p className="mt-1 text-sm text-muted">{t.documents.intro}</p>
+        <p className="page-intro">{t.documents.intro}</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
         <DocumentsLoader t={t} />
@@ -64,14 +65,14 @@ async function DocumentsLoader({ t }: { t: Copy }) {
       {me.is_admin && levels ? <UploadForm levels={levels.upload_levels} /> : null}
 
       {documents.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted">
+        <p className="empty">
           {t.documents.empty}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          <table className="w-full text-left text-sm">
+        <div className="table-wrap">
+          <table className="data-table">
             <caption className="sr-only">{t.documents.title}</caption>
-            <thead className="border-b border-border text-xs uppercase tracking-wide text-muted">
+            <thead>
               <tr>
                 <th scope="col" className="px-4 py-2 font-medium">
                   {t.documents.colTitle}
@@ -95,11 +96,15 @@ async function DocumentsLoader({ t }: { t: Copy }) {
                 ) : null}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {documents.map((doc) => (
                 <tr key={doc.id}>
                   <th scope="row" className="px-4 py-3 font-medium">
-                    <Link href={`/documents/${doc.id}`} className="text-accent underline-offset-2 hover:underline">
+                    <Link
+                      href={`/documents/${doc.id}`}
+                      className="inline-flex items-center gap-2 text-foreground underline-offset-2 hover:text-accent hover:underline"
+                    >
+                      <NoteIcon className="size-4 flex-none text-dim" />
                       {doc.title || doc.filename}
                     </Link>
                   </th>

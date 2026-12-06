@@ -48,7 +48,7 @@ async function DocumentLoader({ params, t }: { params: Promise<{ id: string }>; 
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="page-title">{title}</h1>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
             <LevelBadge level={doc.level} name={doc.level_name} />
             <span>{doc.filename}</span>
@@ -60,7 +60,7 @@ async function DocumentLoader({ params, t }: { params: Promise<{ id: string }>; 
       </header>
 
       <section aria-labelledby="content-heading" className="card">
-        <h2 id="content-heading" className="text-sm font-semibold uppercase tracking-wide text-muted">
+        <h2 id="content-heading" className="text-xs font-medium tracking-wide text-dim uppercase">
           {t.documents.content}
         </h2>
         {doc.chunk_texts.length ? (

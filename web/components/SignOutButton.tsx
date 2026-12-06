@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 
+import { SignOutIcon } from "./icons";
 import { useCopy } from "./LocaleProvider";
-
 
 /**
  * POSTs to the backend /logout (which clears the session cookie), then goes to
@@ -28,8 +28,14 @@ export function SignOutButton() {
 
   return (
     <form action="/logout" method="post" onSubmit={onSubmit}>
-      <button type="submit" className="btn btn-secondary" disabled={pending}>
-        {pending ? t.header.signingOut : t.header.signOut}
+      <button
+        type="submit"
+        disabled={pending}
+        title={t.header.signOut}
+        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted transition-colors hover:bg-chip hover:text-foreground disabled:opacity-50 max-md:justify-center"
+      >
+        <SignOutIcon className="size-5 flex-none" />
+        <span className="max-md:sr-only">{pending ? t.header.signingOut : t.header.signOut}</span>
       </button>
     </form>
   );

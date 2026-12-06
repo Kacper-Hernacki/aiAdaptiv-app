@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { Alert } from "@/components/Alert";
 import { DevSigninForm } from "@/components/DevSigninForm";
+import { BrandMark, ProviderIcon } from "@/components/icons";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import type { Copy } from "@/lib/copy";
 import { getCopy, pageMetadata } from "@/lib/locale";
@@ -13,7 +14,11 @@ export const generateMetadata = pageMetadata((t) => t.signin.title);
 
 export default function SigninPage({ searchParams }: PageProps<"/signin">) {
   return (
-    <main id="main" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-12">
+    <main
+      id="main"
+      tabIndex={-1}
+      className="flex flex-1 items-center justify-center bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(78,168,255,0.12),transparent_70%)] px-4 py-12"
+    >
       <Suspense fallback={null}>
         <SigninBody searchParams={searchParams} />
       </Suspense>
@@ -24,15 +29,21 @@ export default function SigninPage({ searchParams }: PageProps<"/signin">) {
 async function SigninBody({ searchParams }: { searchParams: PageProps<"/signin">["searchParams"] }) {
   const t = await getCopy();
   return (
-    <section aria-labelledby="signin-title" className="card w-full max-w-sm">
+    <section
+      aria-labelledby="signin-title"
+      className="flex w-full max-w-sm flex-col rounded-2xl border border-border-strong bg-surface p-7"
+    >
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold tracking-tight text-muted">{t.appName}</p>
+        <p className="flex items-center gap-2 font-medium">
+          <BrandMark className="size-5 text-accent" />
+          {t.appName}
+        </p>
         <LanguageSwitch />
       </div>
-      <h1 id="signin-title" className="mt-1 text-2xl font-semibold tracking-tight">
+      <h1 id="signin-title" className="mt-5 text-xl font-medium tracking-tight">
         {t.signin.title}
       </h1>
-      <p className="mt-2 text-sm text-muted">{t.signin.intro}</p>
+      <p className="mt-1 text-sm leading-relaxed text-muted">{t.signin.intro}</p>
       <Suspense fallback={<p className="mt-6 text-sm text-muted">{t.loading}</p>}>
         <SigninOptions searchParams={searchParams} t={t} />
       </Suspense>
@@ -72,14 +83,18 @@ async function SigninOptions({ searchParams, t }: { searchParams: PageProps<"/si
     .filter((p): p is typeof p & { href: string } => p.href !== null);
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="mt-6 flex flex-col gap-5">
       {firstRun}
       {links.length ? (
         <ul className="flex flex-col gap-2">
           {links.map((p) => (
             <li key={p.name}>
               {/* Plain <a>: a full navigation, the backend starts the OIDC redirect. */}
-              <a href={p.href} className="btn btn-secondary w-full">
+              <a
+                href={p.href}
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border-strong bg-input px-4 py-3 text-sm font-medium transition-colors hover:border-[rgba(78,168,255,0.6)] hover:bg-surface-raised"
+              >
+                <ProviderIcon name={p.name} className="size-4 flex-none" />
                 {t.signin.continueWith(p.label)}
               </a>
             </li>
@@ -89,6 +104,7 @@ async function SigninOptions({ searchParams, t }: { searchParams: PageProps<"/si
         <Alert tone="error">{t.signin.noProviders}</Alert>
       )}
       {options.dev_login ? <DevSigninForm next={next} t={t} /> : null}
+      <p className="border-t border-border pt-4 text-xs leading-relaxed text-dim">{t.signin.note}</p>
     </div>
   );
 }

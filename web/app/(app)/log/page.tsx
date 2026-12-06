@@ -24,10 +24,10 @@ async function LogBody() {
   return (
     <section aria-labelledby="log-title" className="flex flex-col gap-6">
       <header>
-        <h1 id="log-title" className="text-2xl font-semibold tracking-tight">
+        <h1 id="log-title" className="page-title">
           {t.log.title}
         </h1>
-        <p className="mt-1 text-sm text-muted">{t.log.intro}</p>
+        <p className="page-intro">{t.log.intro}</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted">{t.loading}</p>}>
         <LogLoader t={t} />
@@ -44,17 +44,17 @@ async function LogLoader({ t }: { t: Copy }) {
 
   if (entries.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted">
+      <p className="empty">
         {t.log.empty}
       </p>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-      <table className="w-full min-w-[56rem] text-left text-sm">
+    <div className="table-wrap">
+      <table className="data-table min-w-[56rem]">
         <caption className="sr-only">{t.log.title}</caption>
-        <thead className="border-b border-border text-xs uppercase tracking-wide text-muted">
+        <thead>
           <tr>
             {[
               t.log.colTime,
@@ -74,14 +74,14 @@ async function LogLoader({ t }: { t: Copy }) {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border align-top">
+        <tbody>
           {entries.map((row) => {
             const ok = row.status === "ok";
             // Not sent to an external model (step 14): say where it did not go.
             const notSentTo = withheldProvider(row);
             return (
               <tr key={row.id}>
-                <td className="whitespace-nowrap px-3 py-2 text-muted">
+                <td className="whitespace-nowrap px-3 py-2 tabular-nums text-dim">
                   <time dateTime={row.ts ?? undefined}>{formatDate(row.ts)}</time>
                 </td>
                 <td className="px-3 py-2">{row.user_email ?? row.user_id ?? "–"}</td>
@@ -90,12 +90,12 @@ async function LogLoader({ t }: { t: Copy }) {
                     {row.question_redacted ?? "–"}
                   </p>
                   {notSentTo ? (
-                    <p className="mt-1 text-xs text-muted">
+                    <p className="tone-stop mt-1 text-xs">
                       {t.log.withheldDocs}:{" "}
                       {(row.withheld?.documents ?? []).map((d) => t.log.withheldDoc(d.id, String(d.level))).join(", ")}
                     </p>
                   ) : row.error ? (
-                    <p className="mt-1 text-xs text-danger">{row.error}</p>
+                    <p className="tone-stop mt-1 text-xs">{row.error}</p>
                   ) : null}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">{row.model ?? "–"}</td>
@@ -107,10 +107,11 @@ async function LogLoader({ t }: { t: Copy }) {
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatCost(row.cost_usd)}</td>
                 <td className="px-3 py-2">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger"
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+                      ok ? "tone-ok border-[rgba(159,210,255,0.25)]" : "tone-stop border-[rgba(240,163,163,0.3)]"
                     }`}
                   >
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                     {notSentTo ? t.log.didNotGoTo(notSentTo) : (t.log.statuses[row.status] ?? row.status)}
                   </span>
                 </td>

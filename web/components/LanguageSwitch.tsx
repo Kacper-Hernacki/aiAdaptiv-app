@@ -43,8 +43,8 @@ export function LanguageSwitch({ className }: { className?: string }) {
             title={t.language.names[locale]}
             disabled={pending}
             onClick={() => choose(locale)}
-            className={`rounded-md px-2 py-1 ${
-              active ? "bg-background font-semibold text-foreground" : "text-muted hover:text-foreground"
+            className={`rounded-full px-2.5 py-1 ${
+              active ? "bg-chip font-semibold text-foreground" : "text-muted hover:text-foreground"
             }`}
           >
             {t.language.short[locale]}

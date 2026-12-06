@@ -20,10 +20,10 @@ async function PartnerBody() {
   return (
     <section aria-labelledby="partner-title" className="flex flex-col gap-6">
       <header>
-        <h1 id="partner-title" className="text-2xl font-semibold tracking-tight">
+        <h1 id="partner-title" className="page-title">
           {t.partner.title}
         </h1>
-        <p className="mt-1 text-sm text-muted">{t.partner.intro}</p>
+        <p className="page-intro">{t.partner.intro}</p>
       </header>
       <section aria-labelledby="partner-offer" className="card">
         <h2 id="partner-offer" className="text-lg font-semibold">
