@@ -256,6 +256,163 @@ consistent with the code (paths, env vars, commands checked by reading), and
 the README has a placeholder for the report numbers. Running `docker compose
 up` and the eval is the owner's first manual check, listed in the README.
 
+## Phase 2 — Self-serve onboarding (steps 9–13)
+
+Goal (owner decision, 2026-12-06): a semi-technical founder, CEO or CTO goes
+from "download" to "I see the value" in about 10 minutes, for free, without
+editing files or thinking about a database. The free path stays inside the
+core; paid modules (admin panel, connectors, group sync, audit) stay out.
+
+**Step 0, owner, before releasing any of this:** run the stack once and get
+the eval numbers (README "First manual check"). Steps 9–13 can be written
+before that, but nothing ships to users until the numbers are in the README.
+
+Dependencies: 9, 10, 11 and 13 in parallel → 12 (needs 11's settings store).
+
+The hard rules above still apply: write code, do not run the stack, no model
+downloads, no `docker build`/`compose up`/`docker pull`, push nothing. Allowed
+checks: `uv run pytest`, `uv run ruff check`; in `web/`: `pnpm typecheck`,
+`pnpm lint`, `pnpm test`, `pnpm build`; `shellcheck` and `actionlint` if
+installed. Web steps that touch shared files (`web/lib/api.ts`,
+`web/lib/copy.ts`, `web/app/(app)/layout.tsx`) keep the change additive and
+mention it in the report; put new code in new files where possible.
+
+### Step 9 — Prebuilt images and one-command install  · status: pending
+Owns: `.github/workflows/images.yml`, `install/install.sh`,
+`install/docker-compose.yml`, `install/.env.template`, `docs/install.md`,
+`tests/test_install_files.py`, and the install section of `README.md`.
+- The workflow builds and pushes `ghcr.io/kacper-hernacki/aiadaptiv-app` and
+  `ghcr.io/kacper-hernacki/aiadaptiv-web` (linux/amd64 + arm64) on a version
+  tag `v*`, plus `:edge` from `main`. Use the default `GITHUB_TOKEN` with
+  `packages: write`; no other secrets. The web image keeps
+  `API_URL=http://app:8000` (baked into the rewrites at build time; see
+  `web/Dockerfile`).
+- `install/docker-compose.yml` uses only those images (no `build:`): db, app,
+  web, and an optional `sync`. Ollama and its model pull move behind a compose
+  profile `private`, so a user who will paste an API key (step 12) is not made
+  to download 1 GB first, and `app` no longer waits on `ollama-pull`.
+  Postgres stays bundled with a named volume; `AIADAPTIV_DATABASE_URL` in
+  `.env` switches to an external database (Supabase, Neon, RDS) and the docs
+  say the database needs the `vector` extension.
+- `install.sh` (POSIX sh, idempotent, no `sudo`): checks Docker + Compose v2,
+  creates `./aiadaptiv/`, downloads the compose file and `.env.template` from a
+  pinned release tag, writes `.env` with a random `AIADAPTIV_SECRET_KEY` and
+  `AIADAPTIV_SETUP_TOKEN` (never overwrites an existing `.env`), asks
+  "private model on this machine (Ollama, slower, nothing leaves) or paste an
+  API key later?" and sets `COMPOSE_PROFILES` accordingly, runs
+  `docker compose up -d`, then prints the URL and the setup token. Supports
+  `--yes` for non-interactive use. Written, not executed.
+- Defaults that matter for real deployments: `AIADAPTIV_AUTH_MODE=dev` only
+  when the public URL is localhost; otherwise the template says to set `oidc`.
+**Done when:** `tests/test_install_files.py` parses the compose file (no
+`build:` keys, images pinned to a tag variable, `ollama` only in profile
+`private`, `app` does not depend on `ollama-pull`) and checks `install.sh` for
+`set -eu`, no `sudo`, and no `.env` overwrite; `shellcheck`/`actionlint` pass
+if installed (say if they weren't); `docs/install.md` covers laptop install,
+external database, upgrade (`docker compose pull && up -d`) and uninstall.
+
+### Step 10 — Sample company and in-app leak test  · status: pending
+Owns: `src/aiadaptiv/demo.py`, `src/aiadaptiv/routes/demo.py`,
+`tests/test_demo.py`, `web/app/(app)/leak-test/`, `web/lib/demo.ts`,
+`web/tests/demo.test.ts`; additive changes to `app.py` (router),
+`web/lib/copy.ts` and the Documents page (a "Load sample company" card).
+- `POST /api/admin/sample` (admin) loads the eval corpus
+  (`aiadaptiv.eval.corpus`) into the real database as documents marked
+  sample (title prefix or a flag via the existing `Document` columns; if a
+  column is needed, add it minimally to `models.py` and say so), at their
+  levels, uploaded by the admin. Idempotent. `DELETE /api/admin/sample`
+  removes them. The canary strings stay in the corpus, so the leak test below
+  works on them.
+- `POST /api/admin/leak-test` (admin) runs the leak test (not the 20
+  questions) through `eval.runner` in its `isolated_database`, offline (mock
+  model), and returns `{attempts, leaks, positive_control_ok, by_level,
+  duration_ms}`. It must never touch the live database's documents. If the
+  database user cannot `CREATE DATABASE` (managed Postgres), return a clear
+  409 that says so instead of falling back to the live database. One run at
+  a time (a process lock, 409 if busy).
+- Web: a "Load sample company" card on Documents when the user is an admin
+  and there are no documents yet, with suggested questions to try as
+  different users; a `/leak-test` page with a "Run leak test" button that
+  shows "0 leaks in N attempts" (or the leaks, in red, with the level).
+**Done when:** tests prove sample load/remove is idempotent and admin-only;
+the leak-test endpoint is admin-only, uses the isolated database (a test with
+a stubbed runner proves the live session is not used), maps a runner leak to
+`leaks > 0`, and returns 409 when busy or when `CREATE DATABASE` is refused;
+DB tests skip without Postgres; web typecheck/lint/test/build pass.
+
+### Step 11 — First-run wizard and settings in the database  · status: pending
+Owns: `src/aiadaptiv/settings_store.py`, `src/aiadaptiv/routes/setup.py`,
+`tests/test_settings_store.py`, `tests/test_setup.py`, `web/app/setup/`,
+`web/lib/setup.ts`, `web/tests/setup.test.ts`; minimal changes to
+`models.py` (an `AppSetting(key, value JSON, updated_at)` table),
+`config.py`/`deps.py` (effective policy), `users.py` (admins), `app.py`.
+- Effective policy = the YAML policy with DB settings layered on top (DB
+  wins), read per request (cached with a short TTL or invalidated on write);
+  `Settings.policy` stays the YAML base. Every place that reads
+  `settings.policy` for access decisions goes through one helper, e.g.
+  `effective_policy(session)`, so there is one source of truth.
+- Wizard API: `GET /api/setup/status` (public: `{needs_setup}` only) and
+  `POST /api/setup` (only while `needs_setup`). Claiming setup requires the
+  `AIADAPTIV_SETUP_TOKEN` (from `.env`, printed by `install.sh` and logged
+  once at startup when setup is pending), so whoever finds an exposed URL
+  first cannot become admin. With `auth_mode=dev` on localhost the token may
+  be skipped. The claiming user becomes admin with the highest clearance
+  (stored as a DB admin; `users.get_or_create_user` must honour DB admins as
+  well as `admins:`).
+- Wizard steps (web `/setup`, redirected to from `/` while setup is needed):
+  1. admin account; 2. model choice: "Private" (Ollama, needs the `private`
+  profile) or "Fast" (API key, step 12 fills this in; until then the option is
+  shown as coming next); 3. company email domain(s) and their default level;
+  the level names are shown, not edited (renaming levels after documents exist
+  is out of scope). Settings page later lets an admin change domains and
+  budgets; this is the basic core, not the paid admin panel (no user
+  management beyond what the CLI already does).
+**Done when:** tests cover layering (DB overrides YAML; YAML alone still
+works), setup refused without/with a wrong token, setup refused once done,
+the first user becoming admin, domain rule applied to the next new user,
+and an access decision reading the effective policy; ruff clean; web checks
+pass.
+
+### Step 12 — "Paste an API key" model option  · status: pending
+Depends on 11. Owns: `src/aiadaptiv/secrets.py`,
+`src/aiadaptiv/routes/models_admin.py`, `tests/test_secrets.py`,
+`tests/test_models_admin.py`, the "Fast" branch of the wizard and a models
+section of the settings page in `web/app/setup/` and `web/app/(app)/settings/`;
+minimal changes to `llm.py` (pass the stored key to `litellm.completion`).
+- Admin adds a provider (OpenAI, Anthropic, Mistral) and key. Keys are stored
+  encrypted (Fernet from `cryptography`, already a dependency through Authlib;
+  key derived from `AIADAPTIV_SECRET_KEY`), never returned by the API (only
+  the last 4 characters), never logged, never in `RequestLog`.
+- The model is added to the effective policy as `external: true` with
+  `max_level` defaulting to `internal` and redaction on. The UI explains in
+  one sentence that confidential and restricted documents still only go to
+  the private model, and shows that if no private model is configured, those
+  questions are refused (the existing `NoApprovedModel` path).
+- "Test key" makes one tiny call; in tests it is mocked.
+**Done when:** tests cover encrypt/decrypt round trip, wrong secret key
+failing closed, the key never appearing in API responses or logs, routing
+keeping a confidential chunk away from the external model, and the admin-only
+guard; ruff clean; web checks pass.
+
+### Step 13 — Deployment templates and design-partner call to action  · status: pending
+Owns: `deploy/` (Hetzner/DigitalOcean cloud-init using the step 9 compose
+file with Caddy for HTTPS, `render.yaml`), `docs/deploy.md`,
+`web/components/PartnerCta.tsx`, `web/app/(app)/partner/`,
+`web/tests/partner.test.ts`; additive change to the app layout and
+`web/lib/copy.ts`.
+- Templates put data in the EU by default (Hetzner Falkenstein/Nuremberg, DO
+  Frankfurt, Render Frankfurt) and `docs/deploy.md` has a short "AI Act / data
+  in the EU" note. They set `AIADAPTIV_AUTH_MODE=oidc` and `AIADAPTIV_PUBLIC_URL`.
+- Call to action: an unobtrusive banner for admins ("Need SharePoint, Entra
+  ID group sync or AI Act reports?") and a "Become a design partner" page,
+  both linking to a configurable URL (`NEXT_PUBLIC_PARTNER_URL`, default the
+  aiAdaptiv Calendly). Dismissible, remembered in local storage. No tracking,
+  no telemetry (opt-in anonymous install stats are a later, separate
+  decision under GDPR).
+**Done when:** templates and docs are written and consistent with the step 9
+compose file and env vars (checked by reading); `render.yaml` parses; the CTA
+shows only for admins and respects dismissal (unit test); web checks pass.
+
 ## Status log
 
 - 2026-12-05 — repo created, plan written.
@@ -270,3 +427,4 @@ up` and the eval is the owner's first manual check, listed in the README.
   - `web-app`: Next.js 16 UI in `web/` (sign-in, Ask, Documents, Log), proxying to the backend on one origin; Dockerfile and `web` compose service on :3000.
   - `desktop`: Tauri v2 thin client in `desktop/` (server URL setup, navigation allow-list, no IPC for the remote origin).
   - Checks: backend 334 passed, 56 skipped (no Postgres), ruff clean; web typecheck, lint, 63 tests, build pass; desktop 32 TS + 14 Rust tests, cargo check pass. Nothing has been run as a full stack yet.
+- 2026-12-06 — owner approved self-serve onboarding: steps 9–13 planned (Phase 2). Not started; the owner's first manual run and eval numbers come before any release.
