@@ -134,6 +134,20 @@ export function whereLabel(where: string): string {
   return labels[where] ?? where;
 }
 
+export type ReportLang = "en" | "pl";
+
+/** A `lang` search param as a report language: "pl", or English for anything else. */
+export function reportLang(value: string | string[] | undefined): ReportLang {
+  const first = Array.isArray(value) ? value[0] : value;
+  return first === "pl" ? "pl" : "en";
+}
+
+/** The one-page PDF of a run (GET /api/admin/leak-test/{id}/report.pdf, admin only). */
+export function reportPdfUrl(id: number, lang: ReportLang = "en"): string {
+  const query = lang === "en" ? "" : `?lang=${lang}`;
+  return `/api/admin/leak-test/${encodeURIComponent(String(id))}/report.pdf${query}`;
+}
+
 // ---------------------------------------------------------------------------
 // Browser-side calls (same origin; the rewrites forward them to the backend)
 

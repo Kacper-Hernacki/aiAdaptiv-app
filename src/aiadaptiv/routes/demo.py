@@ -7,6 +7,7 @@ Routes (JSON; see docs/api.md):
 - POST   /api/admin/leak-test         run a leak test (`aiadaptiv.leaktest`)
 - GET    /api/admin/leak-test         past runs, newest first
 - GET    /api/admin/leak-test/{id}    one run
+- GET    /api/admin/leak-test/{id}/report.pdf?lang=en|pl   one-page PDF (step 10)
 
 409 when a leak test is already running, when the sample mode cannot create
 its temporary database (never falls back to the live one), or when the
@@ -17,12 +18,12 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from aiadaptiv import chat, demo, leaktest, settings_store
-from aiadaptiv.config import Policy
+from aiadaptiv import chat, demo, leaktest, report_pdf, settings_store
+from aiadaptiv.config import Policy, get_settings
 from aiadaptiv.db import get_session
 from aiadaptiv.deps import require_admin
 from aiadaptiv.models import LeakTestRun, User
@@ -123,3 +124,24 @@ def leak_test_get(
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, RUN_NOT_FOUND)
     return row.to_dict()
+
+
+@router.get("/api/admin/leak-test/{run_id}/report.pdf")
+def leak_test_pdf(
+    run_id: int,
+    lang: Literal["en", "pl"] = Query("en"),
+    org: str | None = Query(None, max_length=100),
+    session: Session = Depends(get_session),
+    _admin: User = Depends(require_admin),
+) -> Response:
+    row = session.get(LeakTestRun, run_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, RUN_NOT_FOUND)
+    pdf = report_pdf.render(row.to_dict(), lang=lang, org=org, cta_url=get_settings().audit_cta_url)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="aiadaptiv-leak-test-{run_id}-{lang}.pdf"'
+        },
+    )

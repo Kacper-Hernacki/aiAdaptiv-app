@@ -297,6 +297,9 @@ export const en = {
     colAttempts: "Attempts",
     colLeaks: "Leaks",
     colBound: "Upper bound (95%)",
+    colReport: "Report",
+    downloadPdf: "Download PDF",
+    downloadPdfLabel: (id: number) => `Download the one-page PDF report of leak test run ${id}`,
   },
 
   errors: {

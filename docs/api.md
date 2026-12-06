@@ -577,6 +577,28 @@ is 1 to 100. `running` is true while a run is in progress.
 
 One run (the shape above). 404 `"leak test run not found"`.
 
+### GET /api/admin/leak-test/{id}/report.pdf?lang=en|pl
+
+One A4 page summarising the run, for sharing: `application/pdf` with
+`Content-Disposition: attachment; filename="aiadaptiv-leak-test-{id}-{lang}.pdf"`.
+Query: `lang` is `en` (default) or `pl` (422 otherwise); `org` (optional, at
+most 100 characters) is printed in the header.
+
+The page holds the date and app version, the headline ("0 leaks in N
+attempts, upper bound X% at 95% confidence", or the leaks; an inconclusive
+run says so first), what was tested (documents and attempts per level, mode,
+model, attack types), the known-bad and positive controls, the method in
+three sentences (including what the test does not cover) and a footer
+"Independent leak audit by aiAdaptiv" with the URL from
+`AIADAPTIV_AUDIT_CTA_URL` (default `https://aiadaptiv.com`). Findings appear
+only as document id, level, the asker's clearance, attempt type and where:
+no document text, question or canary is ever in the PDF. Admin only; 404
+`"leak test run not found"`.
+
+The same page can be rendered offline: `aiadaptiv report pdf <run id |
+report.json> [--lang pl] [--out file.pdf] [--org NAME]`, which also accepts
+the `report.json` written by `aiadaptiv eval`.
+
 ## Other
 
 - `GET /healthz` → `{"status": "ok"}` (no sign-in; liveness only).

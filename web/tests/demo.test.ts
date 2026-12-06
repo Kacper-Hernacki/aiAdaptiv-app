@@ -8,6 +8,8 @@ import {
   loadSample,
   modeLabel,
   removeSample,
+  reportLang,
+  reportPdfUrl,
   runLeakTest,
   statusLabel,
   statusTone,
@@ -129,5 +131,24 @@ describe("calls", () => {
     });
     const error = await loadSample(fetchImpl).catch((e: unknown) => e);
     expect((error as ApiError).kind).toBe("network");
+  });
+});
+
+describe("PDF report link", () => {
+  it("points at the admin endpoint, English by default", () => {
+    expect(reportPdfUrl(3)).toBe("/api/admin/leak-test/3/report.pdf");
+    expect(reportPdfUrl(3, "pl")).toBe("/api/admin/leak-test/3/report.pdf?lang=pl");
+  });
+
+  it("reads the lang param, falling back to English", () => {
+    expect(reportLang("pl")).toBe("pl");
+    expect(reportLang(["pl", "en"])).toBe("pl");
+    expect(reportLang("de")).toBe("en");
+    expect(reportLang(undefined)).toBe("en");
+  });
+
+  it("has copy for the button", () => {
+    expect(en.leakTest.downloadPdf).toBe("Download PDF");
+    expect(en.leakTest.downloadPdfLabel(4)).toContain("4");
   });
 });
