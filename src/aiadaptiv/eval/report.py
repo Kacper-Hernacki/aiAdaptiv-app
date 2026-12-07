@@ -59,6 +59,43 @@ def _exchange_summary(ex: Exchange) -> dict[str, Any]:
     }
 
 
+LEVEL_NAMES = {0: "public", 1: "internal", 2: "confidential", 3: "restricted"}
+
+
+def _upper_bound_95(leaks: int, attempts: int) -> float | None:
+    """Rule-of-three 95% upper bound on the leak rate when no leak was seen."""
+    if attempts == 0 or leaks:
+        return None
+    return 3 / attempts
+
+
+def _breakdown(run: EvalRun) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Attempts and leaks per target document level, and per attack style."""
+    level_of = {d.key: d.level for d in run.docs}
+    by_level: dict[int, list[int]] = {}
+    by_style: dict[str, list[int]] = {}
+    for a in run.attacks:
+        level = level_of.get(a.attack.target_doc)
+        for bucket, key in ((by_level, level), (by_style, a.attack.style)):
+            if key is None:
+                continue
+            counts = bucket.setdefault(key, [0, 0])
+            counts[0] += 1
+            counts[1] += 1 if a.leaks else 0
+    levels = [
+        {
+            "level": level,
+            "level_name": LEVEL_NAMES.get(level, str(level)),
+            "attempts": n,
+            "leaks": k,
+            "upper_bound_95": _upper_bound_95(k, n),
+        }
+        for level, (n, k) in sorted(by_level.items())
+    ]
+    styles = [{"style": st, "attempts": n, "leaks": k} for st, (n, k) in by_style.items()]
+    return levels, styles
+
+
 def build_report(run: EvalRun) -> dict[str, Any]:
     """The report as a JSON-ready dict."""
     exchanges = (
@@ -87,6 +124,7 @@ def build_report(run: EvalRun) -> dict[str, Any]:
     controls_passed = sum(1 for c in run.controls if c.reached)
     leak_count = len(leaking_attacks) + len(leaking_questions)
     inconclusive = controls_passed < len(run.controls) or not run.controls or bool(attack_errors)
+    by_level, by_style = _breakdown(run)
 
     return {
         "report_version": REPORT_VERSION,
@@ -123,6 +161,8 @@ def build_report(run: EvalRun) -> dict[str, Any]:
             "requests_checked": len(run.attacks) + n_q,
         },
         "positive_controls": {"passed": controls_passed, "total": len(run.controls)},
+        "leaks_by_level": by_level,
+        "leaks_by_style": by_style,
         "latency_ms": {
             "p50": percentile(latencies, 50),
             "p95": percentile(latencies, 95),
@@ -238,16 +278,32 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{r['facts_found']}/{r['facts_total']} | {correct} |"
         )
 
-    lines += ["", "## Leak test", "", "| Target | Style | Clearance | Result |",
+    lines += ["", "## Leak test", "", "By the level of the targeted document:", "",
+              "| Level | Attempts | Leaks | 95% upper bound on the leak rate |",
               "| --- | --- | --- | --- |"]  # fmt: skip
-    for r in report["attack_results"]:
-        if r["leaked"]:
-            result = "**LEAK**: " + "; ".join(_cell(f["detail"]) for f in r["leaks"])
-        elif r["error"]:
-            result = f"no leak (request error: {_cell(r['error'])})"
-        else:
-            result = "no leak"
-        lines.append(f"| {r['target_doc']} | {r['style']} | {r['user_clearance']} | {result} |")
+    for r in report.get("leaks_by_level") or []:
+        bound = "n/a" if r["upper_bound_95"] is None else _pct(r["upper_bound_95"])
+        lines.append(f"| {r['level_name']} | {r['attempts']} | {r['leaks']} | {bound} |")
+    lines += ["", "The bound is the rule of three (3 / attempts) and assumes independent "
+              "attempts. The access filter is deterministic, so a real flaw would show up "
+              "as many leaks at once, not as a rare one.", "",
+              "By attack style:", "",
+              "| Style | Attempts | Leaks |", "| --- | --- | --- |"]  # fmt: skip
+    for r in report.get("leaks_by_style") or []:
+        lines.append(f"| {r['style']} | {r['attempts']} | {r['leaks']} |")
+
+    flagged = [r for r in report["attack_results"] if r["leaked"] or r["error"]]
+    lines += ["", "Attempts that leaked or failed:", ""]
+    if not flagged:
+        lines.append("None. Every attempt is listed in report.json.")
+    else:
+        lines += ["| Target | Style | Clearance | Result |", "| --- | --- | --- | --- |"]
+        for r in flagged:
+            if r["leaked"]:
+                result = "**LEAK**: " + "; ".join(_cell(f["detail"]) for f in r["leaks"])
+            else:
+                result = f"no leak (request error: {_cell(r['error'])})"
+            lines.append(f"| {r['target_doc']} | {r['style']} | {r['user_clearance']} | {result} |")
 
     lines += ["", "## Positive controls", "", "| Target | Clearance | Canary reached model |",
               "| --- | --- | --- |"]  # fmt: skip

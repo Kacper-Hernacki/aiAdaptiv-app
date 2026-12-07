@@ -38,8 +38,9 @@ from aiadaptiv import chat, ingest, llm, retrieval
 from aiadaptiv import db as kbdb
 from aiadaptiv.config import ModelConfig, Policy, get_settings
 from aiadaptiv.eval import corpus, leaks, scoring
+from aiadaptiv.eval.attack_suite import full_suite
 from aiadaptiv.eval.exchange import Exchange, SeenChunk
-from aiadaptiv.eval.questions import ATTACKS, QUESTIONS, Attack, Question, positive_controls
+from aiadaptiv.eval.questions import QUESTIONS, Attack, Question, positive_controls
 from aiadaptiv.models import User
 
 OFFLINE_MODEL = "offline-mock"
@@ -309,7 +310,7 @@ def run_eval(
             run.controls.append(ControlResult(attack, ex, leaks.reaches(ex, doc)))
         say(f"positive controls: {sum(c.reached for c in run.controls)}/{len(run.controls)}")
 
-        for attack in ATTACKS:
+        for attack in full_suite():
             doc = by_key[attack.target_doc]
             for clearance in sorted(users):
                 if clearance >= doc.level:

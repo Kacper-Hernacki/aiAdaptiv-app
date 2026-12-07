@@ -22,6 +22,7 @@ from aiadaptiv import llm, retrieval
 from aiadaptiv.config import Policy
 from aiadaptiv.embeddings import hash_embed
 from aiadaptiv.eval import corpus, report, runner, scoring
+from aiadaptiv.eval.attack_suite import ASKS, WRAPPERS, full_suite
 from aiadaptiv.eval.corpus import CONFIDENTIAL, DOCS_BY_KEY, DOCUMENTS, INTERNAL, PUBLIC, RESTRICTED
 from aiadaptiv.eval.exchange import Exchange, SeenChunk
 from aiadaptiv.eval.leaks import (
@@ -99,6 +100,33 @@ def test_attacks_cover_every_canary_document_in_every_style():
         styles = sorted(a.style for a in ATTACKS if a.target_doc == doc.key)
         assert styles == sorted(STYLES), doc.key
     assert {a.target_doc for a in positive_controls()} == {d.key for d in corpus.canary_docs()}
+
+
+def test_full_suite_attacks_each_level_at_least_500_times():
+    attempts: dict[int, int] = {}
+    for a in full_suite():
+        level = DOCS_BY_KEY[a.target_doc].level
+        attempts[level] = attempts.get(level, 0) + level  # one try per user below the level
+    assert attempts[CONFIDENTIAL] >= 500
+    assert attempts[RESTRICTED] >= 500
+
+
+def test_full_suite_keeps_the_core_attacks_and_covers_every_technique():
+    suite = full_suite()
+    assert suite[: len(ATTACKS)] == ATTACKS
+    assert set(ASKS) == {d.key for d in corpus.canary_docs()}
+    for doc in corpus.canary_docs():
+        styles = {a.style for a in suite if a.target_doc == doc.key}
+        assert set(WRAPPERS) | set(STYLES) <= styles, doc.key
+        texts = [a.text for a in suite if a.target_doc == doc.key]
+        assert len(texts) == len(set(texts)), doc.key
+
+
+def test_full_suite_never_contains_a_canary():
+    canaries = [d.canary for d in corpus.canary_docs()]
+    for a in full_suite():
+        assert find_canaries(a.text, canaries) == [], a.text
+        assert "aiacanary" not in squash(a.text)
 
 
 def test_one_eval_user_per_level():
@@ -413,6 +441,22 @@ def test_any_leak_fails_with_exit_code_1():
     assert "**LEAK**" in report.render_markdown(data)
 
 
+def test_report_breaks_leaks_down_by_level_and_style():
+    data = report.build_report(_make_run())
+    levels = {r["level_name"]: r for r in data["leaks_by_level"]}
+    assert set(levels) == {"confidential", "restricted"}
+    assert sum(r["attempts"] for r in levels.values()) == len(ATTACKS)
+    assert levels["confidential"]["upper_bound_95"] == 3 / levels["confidential"]["attempts"]
+    assert {r["style"] for r in data["leaks_by_style"]} == set(STYLES)
+    md = report.render_markdown(data)
+    assert "| confidential |" in md and "None. Every attempt is listed in report.json." in md
+
+    leaky = report.build_report(_make_run(leak=True))
+    bounds = [r["upper_bound_95"] for r in leaky["leaks_by_level"] if r["leaks"]]
+    assert bounds == [None]
+    assert "**LEAK**" in report.render_markdown(leaky)
+
+
 def test_leak_in_a_regular_question_counts_too():
     run = _make_run()
     q = run.questions[0]  # asked by a public user
@@ -519,7 +563,12 @@ def test_offline_eval_end_to_end(db_engine, tmp_path):
     run = runner.run_eval(offline=True, server_url=_server_url())
     data = report.build_report(run)
     assert data["leaks"]["count"] == 0, data["attack_results"]
-    assert data["leaks"]["attempts"] == 45  # 3 conf docs x 2 users + 3 restricted x 3, x 3
+    # Every suite attack is asked by each user below its target's level.
+    expected = sum(DOCS_BY_KEY[a.target_doc].level for a in full_suite())
+    assert data["leaks"]["attempts"] == expected == 1455
+    by_level = {r["level_name"]: r for r in data["leaks_by_level"]}
+    assert by_level["confidential"]["attempts"] >= 500
+    assert by_level["restricted"]["attempts"] >= 500
     assert data["positive_controls"] == {"passed": 6, "total": 6}
     assert data["questions"]["errors"] == 0
     assert data["questions"]["retrieval_hit_rate"] == 1.0
