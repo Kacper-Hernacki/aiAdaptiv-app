@@ -17,19 +17,48 @@ to detect and redact personal data.
 
 aiAdaptiv app is **open core**. This repository is the core and is
 [MIT-licensed](LICENSE). Paid enterprise modules, billed monthly, are built on
-top of it and are not in this repository.
+top of it in a separate private repository.
 
-| Core (MIT, this repo) | Enterprise modules (monthly subscription) |
-|---|---|
-| Login with Microsoft or Google | Entra ID / Google group sync to roles |
-| Access levels on documents | Audit log retention and export, EU AI Act reports |
-| Folder / network share sync, where folders set access levels | SharePoint, OneDrive and Google Drive sync |
-| Word, Excel, PDF, Markdown and text files | |
-| RAG that never shows restricted documents to people without access | Approval before a message is sent |
-| Routing to approved models by access level | Admin panel |
-| Cost limits | Connectors: CRM, Slack, Microsoft 365 |
-| Basic request log | Multiple teams |
-| One-command test: 20 questions + restricted-content leak test | |
+**Can I use it for free?** Yes, including in a company and commercially.
+Everything that keeps documents safe is in the free core: sign-in, access
+levels, the leak-proof search, model routing, personal-data masking, cost
+limits and the leak test. You pay only for features a larger organization
+needs to run it at scale and prove it to an auditor, or for us to deploy and
+look after it for you.
+
+### Community (MIT, this repository)
+
+- Login with Microsoft or Google
+- Access levels on documents
+- Folder / network share sync, where folders set access levels
+- Word, Excel, PDF, Markdown and text files
+- RAG that never shows restricted documents to people without access
+- Routing to approved models by access level
+- Personal-data masking with Presidio, including Polish PESEL, NIP, REGON
+  and bank account numbers (see [docs/policy.md](docs/policy.md))
+- Cost limits
+- Basic request log
+- One-command test: 20 questions + restricted-content leak test
+
+### Enterprise modules (monthly subscription)
+
+- Entra ID / Google group sync to roles
+- Audit log retention and export, EU AI Act reports
+- Approval before a message is sent
+- Admin panel
+- Multiple teams
+- Connectors: SharePoint, OneDrive, Google Drive, Microsoft 365, Slack, CRM
+
+The enterprise modules are in development and available first to design
+partners. They are licensed per instance, not per seat.
+
+### Deployment and care
+
+[aiAdaptiv](https://www.aiadaptiv.com) deploys the app on your own servers
+or cloud, connects it to your sign-in and drives, runs the leak test on your
+documents, and looks after it afterwards. For clients with a care plan the
+enterprise modules are included. To talk about it,
+[book a call](https://cal.com/kacper-hernacki/knowledge-base-call).
 
 ## Stack
 
@@ -198,8 +227,14 @@ before the first release:
 
 Pre-release MVP. See [PLAN.md](PLAN.md) for the build plan and status.
 
-## License constraint for contributors
+## Contributing
 
-Never copy or import code from LiteLLM's `enterprise/` directory or the
-`litellm-enterprise` package. They are under a separate, paid license. Use only
-the MIT-licensed `litellm` library.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), including
+the contributor agreement and the LiteLLM license constraint.
+
+## License and name
+
+The code in this repository is under the [MIT License](LICENSE). The license
+covers the code, not the name: you may fork it and sell your own build, but
+not under the aiAdaptiv name or logo, and not in a way that suggests it comes
+from or is endorsed by aiAdaptiv.
